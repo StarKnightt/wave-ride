@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.shots/
+.record/
+.world-check/
+.candidates*/
+refs/
+*.log
+run-build.ps1
+GO.txt
+WAVE-GO.txt
+# the film itself stays out of git
+media/*.mp4
