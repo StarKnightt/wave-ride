@@ -50,8 +50,8 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
     let e = lipAt(lip, x0);
     P = vec3f(x0, -0.7, e.x + 0.2 + r2.x * 0.9);
     let strong = smoothstep(-8.0, -14.0, x0);
-    vel = vec3f((r3.x - 0.5) * 4.0 + 1.5, 2.0 + strong * (2.0 + 6.5 * r3.y), RUN.y * 0.72 + (r2.y - 0.25) * 6.0);
-    size = mix(0.35, 1.7, sqrt(u)) * (0.6 + 0.9 * r4.x);
+    vel = vec3f((r3.x - 0.5) * 4.0 + 1.5, 1.8 + strong * (2.5 + 12.0 * r3.y * r3.y), RUN.y * 0.72 + (r2.y - 0.25) * 6.0);
+    size = mix(0.3, 2.0, sqrt(u)) * (0.45 + 0.9 * r4.x) * (0.55 + 0.45 * strong);
     pic = floor(r4.y * 5.99);
     drag = 0.55;
     alpha = 0.72 * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.45, 1.0, u));
@@ -60,13 +60,12 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
     let x0 = -16.0 - 62.0 * r1.x;
     let e = lipAt(lip, x0);
     P = vec3f(x0, mix(e.y, e.w, r1.y) * 0.95, mix(e.x, e.z, r1.y));
-    let strong = 1.0 - smoothstep(-20.0, -78.0, -x0 - 98.0);
-    vel = vec3f((r3.x - 0.5) * 3.0 + 3.0, (1.5 + 5.0 * r3.y) * exp((x0 + 16.0) / 45.0), 2.5 + (r2.y - 0.5) * 5.0);
-    size = mix(1.1, 4.2, sqrt(u)) * (0.6 + 0.8 * r4.x);
+    vel = vec3f((r3.x - 0.5) * 3.0 + 3.0, (2.5 + 9.5 * r3.y * r3.y) * exp((x0 + 16.0) / 45.0), 2.5 + (r2.y - 0.5) * 5.0);
+    size = mix(1.2, 5.0, sqrt(u)) * (0.6 + 0.8 * r4.x);
     pic = floor(r4.y * 3.99);
     drag = 0.9;
     g = 2.4;
-    alpha = 0.30 * smoothstep(0.0, 0.15, u) * (1.0 - smoothstep(0.35, 1.0, u));
+    alpha = 0.40 * smoothstep(0.0, 0.15, u) * (1.0 - smoothstep(0.35, 1.0, u));
   } else if (kind == 3.0) {
     // the trade wind takes the top off the crest and carries it back out to sea
     let x0 = mix(26.0, -34.0, r1.x);
@@ -132,7 +131,7 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
   if (alpha < 0.004) { sx = 0.0; sy = 0.0; }
   let W = P + right * corner.x * sx + up * corner.y * sy;
   let mu = dot(-V, SUN);
-  let light = SUNWHITE * sunThrough(f) * (0.62 + 0.75 * pow(max(mu, 0.0), 5.0)) + SKYAMB * f.b * 0.72 + vec3f(0.02, 0.06, 0.07) * f.b;
+  let light = 1.2 * SUNWHITE * sunThrough(f) * (0.62 + 0.75 * pow(max(mu, 0.0), 5.0)) + SKYAMB * f.b * 0.72 + vec3f(0.02, 0.06, 0.07) * f.b;
   let cell = vec2f(pic - floor(pic / 4.0) * 4.0, floor(pic / 4.0));
   let uv = (cell + clamp(corner.xy * 0.5 + 0.5, vec2f(0.004), vec2f(0.996))) / vec2f(4.0, 2.0);
   // which way the sun lies across the picture, to shade its lumps
@@ -158,14 +157,14 @@ fn sprayFrag(P: vec3f, cam: vec3f, light: vec4f, uv: vec4f, atlas: texture_2d<f3
   let d = textureSample(atlas, s, uv.xy + uv.zw * vec2f(0.012, 0.024));
   let a = clamp(c.r * light.a, 0.0, 1.0);
   // thinner toward the sun means lit, thicker means in its own shade
-  let shade = clamp(0.86 + (c.r - d.r) * 0.75, 0.45, 1.25);
-  let colour = aerial(light.rgb * shade * vec3f(0.95, 0.975, 0.98), cam, P);
+  let shade = clamp(0.92 + (c.r - d.r) * 1.6 + (c.g - 0.5) * 0.7, 0.35, 1.4);
+  let colour = aerial(light.rgb * mix(vec3f(shade * shade, shade, sqrt(shade)), vec3f(shade), 0.55) * vec3f(0.95, 0.975, 0.98), cam, P);
   return vec4f(colour * a, a);
 }
 `, [fieldLib]);
 
 /** [kind, how many] */
-const KINDS = [[2, 1500], [3, 2600], [1, 2600], [5, 900], [0, 2200], [4, 700]];
+const KINDS = [[2, 1800], [3, 2600], [1, 3600], [5, 1600], [0, 3000], [4, 700]];
 
 export class Spray {
   constructor({ lip, field, atlas }) {

@@ -47,21 +47,21 @@ fn silkHeight(p: vec2f, size: f32) -> vec4f {
   var h = 0.0;
   // broad ribs with rounded backs and narrow creases between them
   let a = tvalue(q, vec2f(13.0, 2.0));
-  h += (1.0 - abs(a * 2.0 - 1.0)) * 0.42;
+  h += (1.0 - sqrt(pow(a * 2.0 - 1.0, 2.0) + 0.02)) * 0.42;
   let b = tvalue(q + 0.13, vec2f(29.0, 4.0));
-  h += (1.0 - abs(b * 2.0 - 1.0)) * 0.24;
+  h += (1.0 - sqrt(pow(b * 2.0 - 1.0, 2.0) + 0.03)) * 0.24;
   h += tvalue(q + 0.71, vec2f(61.0, 6.0)) * 0.15;
   h += tvalue(q + 0.29, vec2f(127.0, 11.0)) * 0.085;
-  h += tvalue(q + 0.53, vec2f(251.0, 23.0)) * 0.04;
+  h += tvalue(q + 0.53, vec2f(211.0, 23.0)) * 0.03;
   // short cross ripples riding on them
   h += tvalue(uv + sway * 2.0, vec2f(38.0, 46.0)) * 0.10;
   h += tvalue(uv + sway * 3.0 + 0.5, vec2f(90.0, 104.0)) * 0.05;
   // foam drawn out into threads
   let s1 = tvalue(q + 0.81, vec2f(47.0, 5.0));
   let s2 = tvalue(q + 0.17, vec2f(150.0, 13.0));
-  let s3 = tvalue(q + 0.61, vec2f(330.0, 40.0));
+  let s3 = tvalue(q + 0.61, vec2f(290.0, 40.0));
   let patchy = tvalue(uv + sway * 2.0 + 0.23, vec2f(7.0, 5.0));
-  let threads = clamp(s1 * 0.45 + s2 * 0.35 + s3 * 0.2 + (patchy - 0.5) * 0.5, 0.0, 1.0);
+  let threads = clamp(s1 * 0.42 + s2 * 0.34 + s3 * 0.24 + (patchy - 0.5) * 0.22, 0.0, 1.0);
   return vec4f(h, threads, 0.0, 1.0);
 }
 `, [lib]);
@@ -80,7 +80,7 @@ fn silkSlope(p: vec2f, src: texture_2d<f32>, size: f32) -> vec4f {
 `);
 
 /** rg = slope per tile across and along the ribs, b = height 0..1, a = foam threads. */
-export function makeSilk(renderer, size = 1024) {
+export function makeSilk(renderer, size = 2048) {
   const h = makeTarget(size, size, { type: THREE.FloatType, filter: THREE.NearestFilter });
   runPass(renderer, makePass(silkHeight({ p: screenCoordinate.xy, size })), h);
   const rt = makeTarget(size, size, { mips: true, wrap: THREE.RepeatWrapping, aniso: 16 });
@@ -139,7 +139,7 @@ fn sprayGen(p: vec2f, size: vec2f) -> vec4f {
   // separate drops and short threads
   var drops = 0.0;
   for (var j = 0; j < 4; j++) {
-    let s = 5.0 + f32(j) * 6.0;
+    let s = 9.0 + f32(j) * 8.0;
     var g = c * s + off * 3.0 + f32(j) * 17.0;
     if (k > 5.5) { g = vec2f(g.x, g.y * 0.55); }
     let i = floor(g);
@@ -147,9 +147,9 @@ fn sprayGen(p: vec2f, size: vec2f) -> vec4f {
       let n = i + vec2f(f32(x), f32(y));
       let h = thash(n + 40.0, per);
       let h2 = thash(n + 91.0, per);
-      let rad = (0.10 + 0.24 * h2.x * h2.x) * step(0.42, h2.y);
+      let rad = (0.05 + 0.17 * h2.x * h2.x * h2.x) * step(0.45, h2.y);
       let dd = length(n + 0.2 + 0.6 * h - g);
-      drops = max(drops, (1.0 - smoothstep(rad * 0.55, rad + 0.03, dd)) * step(length((n + 0.5 - off * 3.0 - f32(j) * 17.0) / s), 0.5 + 0.42 * h.x));
+      drops = max(drops, (1.0 - smoothstep(rad * 0.3, rad + 0.05, dd)) * step(length((n + 0.5 - off * 3.0 - f32(j) * 17.0) / s), 0.5 + 0.42 * h.x));
     } }
   }
   let mist = edge * edge * smoothstep(0.4, 0.8, f) * 0.25;

@@ -31,6 +31,7 @@ await page.waitForFunction(() => window.__wr?.ready || window.__wrError, null, {
 const fail = await page.evaluate(() => window.__wrError);
 if (fail) await bye(1, fail);
 console.log(`[load] ${((Date.now() - started) / 1000).toFixed(1)} s`);
+if (arg('without', null)) await page.evaluate((w) => { window.__wr.U.without.value = w; }, Number(arg('without')));
 const views = await page.evaluate(() => window.__wr.views);
 const cams = arg('cams', null);
 const list = cams ? String(cams).split(';').map((c, i) => [`cam${i}`, c.split(',').map(Number)]) : String(arg('views', 'barrel,lip,exit,drone')).split(',').map((v) => [v, views[v]]);

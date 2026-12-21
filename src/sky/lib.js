@@ -10,7 +10,7 @@ fn atmos(d: vec3f) -> vec3f {
   let h = clamp(d.y, 0.0, 1.0);
   let mu = max(dot(d, SUN), 0.0);
   let side = clamp(dot(normalize(d.xz + vec2f(1e-5, 0.0)), normalize(SUN.xz)) * 0.5 + 0.5, 0.0, 1.0);
-  var col = mix(ZEN, vec3f(0.17, 0.4, 0.78), pow(1.0 - h, 2.6));
+  var col = mix(ZEN, vec3f(0.15, 0.44, 0.84), pow(1.0 - h, 2.6));
   let low = mix(HOR * vec3f(0.86, 0.93, 0.98), HOR * vec3f(1.22, 1.13, 1.05), side);
   col = mix(col, low, pow(1.0 - h, 9.0) * 0.92);
   col += GLOW * (pow(mu, 4.0) * 0.08 + pow(mu, 24.0) * 0.2 + pow(mu, 180.0) * 0.7);

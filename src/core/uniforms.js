@@ -10,4 +10,6 @@ export const U = {
   waveAmp: uniform(new THREE.Vector3(0.45, 0.62, 0.9)),
   /** the breath of the barrel: 0 calm, 1 a full blast of spray out of the tube */
   spit: uniform(0.12),
+  /** leaves out one part of the water, to find where a flaw comes from */
+  without: uniform(0),
 };

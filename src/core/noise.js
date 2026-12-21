@@ -140,11 +140,13 @@ fn foamGen(p: vec2f, size: f32) -> vec4f {
   let uv = p / size;
   let warp = vec2f(pfbm(uv, 7.0, 4), pfbm(uv + vec2f(0.43, 0.71), 7.0, 4)) - 0.5;
   // lace: nets of bubbles at three sizes, torn by finer noise
-  let a = netLines(uv + warp * 0.13, 7.0, 0.42);
-  let b = netLines(uv + warp * 0.09 + vec2f(0.31, 0.17), 17.0, 0.4);
-  let c = netLines(uv + warp * 0.05 + vec2f(0.63, 0.55), 43.0, 0.45);
+  let wide = pfbm(uv + vec2f(0.77, 0.13), 6.0, 3);
+  let fine = vec2f(pfbm(uv + vec2f(0.21, 0.83), 31.0, 3), pfbm(uv + vec2f(0.67, 0.39), 31.0, 3)) - 0.5;
+  let a = netLines(uv + warp * 0.15 + fine * 0.022, 6.0, 0.62 * (0.4 + wide));
+  let b = netLines(uv + warp * 0.11 + fine * 0.018 + vec2f(0.31, 0.17), 15.0, 0.62);
+  let c = netLines(uv + warp * 0.07 + fine * 0.012 + vec2f(0.63, 0.55), 41.0, 0.6);
   let grit = pfbm(uv + warp * 0.05, 48.0, 3);
-  let lace = clamp(a * 0.5 + b * 0.36 + c * 0.24 + (grit - 0.5) * 0.7, 0.0, 1.0);
+  let lace = clamp(max(a, b * 0.72) * 0.56 + b * 0.22 + c * 0.24 + (grit - 0.5) * 0.12, 0.0, 1.0);
   // long ragged drifts
   let drift = pfbm(uv + warp * 0.55, 5.0, 6);
   let bubbles = bubbleDots(uv + warp * 0.03, 95.0) * 0.65 + bubbleDots(uv + vec2f(0.4, 0.2), 58.0) * 0.35;

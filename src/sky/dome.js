@@ -66,7 +66,7 @@ fn domeBake(p0: vec2f, size: vec2f, take: vec4f, shape: texture_3d<f32>, det: te
       // open sky above, warm haze-lit air below
       // lumps shade the clefts below them
       let shut = clamp(cumulus(q + vec3f(0.0, 0.07, 0.0) - d * 0.03, shape, det, s, 1.0) * 0.5 + cumulus(q + vec3f(0.0, 0.2, 0.0) - d * 0.07, shape, det, s, 0.0) * 0.6, 0.0, 1.0);
-      let amb = mix(vec3f(0.42, 0.52, 0.62), vec3f(0.5, 0.62, 0.8), hf) * (0.5 + 0.5 * hf) * mix(1.5, 0.62, shut);
+      let amb = mix(vec3f(0.62, 0.74, 0.86), vec3f(0.62, 0.76, 0.96), hf) * (0.62 + 0.38 * hf) * mix(1.5, 0.62, shut);
       let lum = SUNCOL * sun1 + amb * 0.95;
       let stepT = exp(-dens * stepIn * 24.0);
       let w = T * (1.0 - stepT);
@@ -103,14 +103,14 @@ fn cumulus(q: vec3f, shape: texture_3d<f32>, det: texture_3d<f32>, s: sampler, f
   let dir = normalize(q.xz + vec2f(1e-4, 0.0));
   let sunSide = smoothstep(0.86, 0.99, dot(dir, normalize(SUN.xz)));
   let near = smoothstep(3.0, 6.5, length(q.xz));
-  var cov = smoothstep(0.46, 0.66, w1.a * 0.72 + w2.a * 0.3 - sunSide * 0.06) * near * (1.0 - smoothstep(14.0, 24.0, length(q.xz)));
+  var cov = smoothstep(0.50, 0.70, w1.a * 0.72 + w2.a * 0.3 - sunSide * 0.06) * near * (1.0 - smoothstep(14.0, 24.0, length(q.xz)));
   if (cov <= 0.0) { return 0.0; }
   // bases lie level from afar but hang at uneven heights, frayed along the edge
   let sag = textureSampleLevel(shape, s, vec3f(q.x * 0.29, 0.53, q.z * 0.29), 0.0);
   let hf = (h - 1.0 - (w2.g - 0.5) * 0.34 - (sag.g - 0.5) * 0.3 - (1.0 - cov) * 0.16) / 2.4;
   if (hf < 0.0 || hf > 1.0) { return 0.0; }
   // where the coverage is deep the towers climb
-  let top = 0.24 + 0.76 * smoothstep(0.0, 0.6, cov) * smoothstep(0.3, 0.7, w2.g);
+  let top = 0.20 + 0.36 * smoothstep(0.0, 0.6, cov) * smoothstep(0.3, 0.7, w2.g);
   let prof = smoothstep(0.0, 0.06, hf) * sqrt(1.0 - smoothstep(top * 0.5, top, hf));
   let base = textureSampleLevel(shape, s, q * vec3f(0.36, 0.42, 0.36), 0.0);
   var x = base.r * prof - (1.0 - cov) * 0.62 - 0.22;
