@@ -33,7 +33,6 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
   var pic = 0.0;
   var drag = 0.0;
   var g = 9.8;
-  // water comes off the lip in bunches that travel with the water, not evenly
   if (kind == 0.0) {
     // drops torn from the edge of the falling lip
     let x0 = mix(3.0, -10.0, r1.x);
@@ -44,30 +43,32 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
     size = 0.08 + 0.55 * r4.x * r4.x * r4.x;
     pic = 4.0 + floor(r4.y * 3.99);
     // and the mist that goes with them
-    if (r2.x > 0.72) { pic = floor(r4.y * 3.99); size = (0.25 + 0.55 * r4.x) * (0.4 + age) * (0.6 + u); alpha *= 0.34; }
-    alpha = 0.95 * smoothstep(0.0, 0.12, u) * (1.0 - smoothstep(0.6, 1.0, u)) * smoothstep(0.0, 0.25, age + 0.1);
+    if (r2.x > 0.80) { pic = floor(r4.y * 3.99); size = (0.25 + 0.55 * r4.x) * (0.4 + age) * (0.6 + u); }
+    alpha = 0.95 * smoothstep(0.0, 0.12, u) * (1.0 - smoothstep(0.6, 1.0, u)) * smoothstep(0.0, 0.25, age + 0.1) * mix(0.30, 1.0, bunch(x0 + RUN.x * (time - t), time - t));
+    if (r2.x > 0.80) { alpha *= 0.46; }
   } else if (kind == 1.0) {
     // the burst where it lands
     let x0 = -9.0 - 30.0 * r1.x * r1.x;
     let e = lipAt(lip, x0);
     P = vec3f(x0, -0.7, e.x + 0.2 + r2.x * 0.9);
-    let strong = smoothstep(-8.0, -14.0, x0);
-    vel = vec3f((r3.x - 0.5) * 4.0 + 1.5, 1.8 + strong * (2.5 + 12.0 * r3.y * r3.y), RUN.y * 0.72 + (r2.y - 0.25) * 6.0);
+    let burst = bunch((x0 + RUN.x * (time - t)) * 0.55 + 3.0, time - t);
+    let strong = smoothstep(-8.0, -14.0, x0) * (0.62 + 0.68 * burst);
+    vel = vec3f((r3.x - 0.5) * 4.0 + 1.5, 1.8 + strong * (2.5 + 13.5 * r3.y * r3.y), RUN.y * 0.72 + (r2.y - 0.25) * 6.0);
     size = mix(0.3, 2.0, sqrt(u)) * (0.45 + 0.9 * r4.x) * (0.55 + 0.45 * strong);
     pic = floor(r4.y * 5.99);
     drag = 0.55;
-    alpha = 0.52 * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.45, 1.0, u));
+    alpha = 0.60 * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.45, 1.0, u));
   } else if (kind == 2.0) {
     // the cloud that hangs over the white water
-    let x0 = -16.0 - 62.0 * r1.x;
+    let x0 = -12.0 - 62.0 * pow(r1.x, 1.25);
     let e = lipAt(lip, x0);
     P = vec3f(x0, mix(e.y, e.w, r1.y) * 0.95, mix(e.x, e.z, r1.y));
-    vel = vec3f((r3.x - 0.5) * 3.0 + 3.0, (2.5 + 9.5 * r3.y * r3.y) * exp((x0 + 16.0) / 45.0), 2.5 + (r2.y - 0.5) * 5.0);
+    vel = vec3f((r3.x - 0.5) * 3.0 + 3.0, (3.0 + 12.5 * r3.y * r3.y * (0.40 + 0.60 * bunch((x0 + RUN.x * (time - t)) * 0.4 + 9.0, time - t))) * exp((x0 + 16.0) / 45.0), 2.5 + (r2.y - 0.5) * 5.0);
     size = mix(1.2, 5.0, sqrt(u)) * (0.6 + 0.8 * r4.x);
     pic = floor(r4.y * 3.99);
     drag = 0.9;
     g = 2.4;
-    alpha = 0.24 * smoothstep(0.0, 0.15, u) * (1.0 - smoothstep(0.35, 1.0, u));
+    alpha = 0.40 * smoothstep(0.0, 0.15, u) * (1.0 - smoothstep(0.35, 1.0, u));
   } else if (kind == 3.0) {
     // the trade wind takes the top off the crest and carries it back out to sea
     let x0 = mix(26.0, -34.0, r1.x);
@@ -143,6 +144,11 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
   let side = vec2f(dot(SUN, right), dot(SUN, up));
   return mat4x4f(vec4f(cam + (W - cam) * nearer, 1.0), vec4f(light, alpha), vec4f(uv, side), vec4f(dist, 0.0, 0.0, 0.0));
 }
+// water is thrown in bunches, and a bunch belongs to one stretch of water: it runs back past the board with it
+fn bunch(X: f32, t: f32) -> f32 {
+  let s = sin(X * 0.37) * sin(X * 0.23 + 1.7) + 0.6 * sin(X * 0.91 + 0.4 + t * 0.7) * sin(X * 0.53 + 2.1);
+  return smoothstep(-0.25, 0.75, s);
+}
 fn fhash(p: vec2f) -> vec2f {
   var q = fract(vec3f(p.xyx) * vec3f(0.1031, 0.1030, 0.0973));
   q += dot(q, q.yzx + 33.33);
@@ -171,7 +177,7 @@ fn sprayFrag(P: vec3f, cam: vec3f, light: vec4f, uv: vec4f, atlas: texture_2d<f3
 `, [fieldLib]);
 
 /** [kind, how many] */
-const KINDS = [[2, 1500], [3, 2200], [1, 4200], [5, 1800], [0, 3400], [4, 700]];
+const KINDS = [[2, 1900], [3, 2200], [1, 4200], [5, 1800], [0, 3400], [4, 700]];
 
 export class Spray {
   constructor({ lip, field, atlas }) {

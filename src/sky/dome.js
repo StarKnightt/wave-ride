@@ -103,7 +103,7 @@ fn cumulus(q: vec3f, shape: texture_3d<f32>, det: texture_3d<f32>, s: sampler, f
   let dir = normalize(q.xz + vec2f(1e-4, 0.0));
   let sunSide = smoothstep(0.86, 0.99, dot(dir, normalize(SUN.xz)));
   let near = smoothstep(3.0, 6.5, length(q.xz));
-  var cov = smoothstep(0.50, 0.70, w1.a * 0.72 + w2.a * 0.3 - sunSide * 0.06) * near * (1.0 - smoothstep(14.0, 24.0, length(q.xz)));
+  var cov = smoothstep(0.55, 0.74, w1.a * 0.72 + w2.a * 0.3 - sunSide * 0.06) * near * (1.0 - smoothstep(14.0, 24.0, length(q.xz)));
   if (cov <= 0.0) { return 0.0; }
   // bases lie level from afar but hang at uneven heights, frayed along the edge
   let sag = textureSampleLevel(shape, s, vec3f(q.x * 0.29, 0.53, q.z * 0.29), 0.0);
@@ -122,7 +122,7 @@ fn cumulus(q: vec3f, shape: texture_3d<f32>, det: texture_3d<f32>, s: sampler, f
     let e2 = textureSampleLevel(det, s, q * 2.6, 0.0);
     x -= (1.0 - e2.r) * 0.3;
     let e3 = textureSampleLevel(det, s, q * 8.5, 0.0);
-    x -= (1.0 - e3.g) * 0.1;
+    x -= (1.0 - e3.g) * 0.2;
   } else { x -= 0.16; }
   return clamp(x * 2.4, 0.0, 1.0);
 }

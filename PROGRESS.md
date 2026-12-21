@@ -39,3 +39,47 @@ Never: dark, stormy, a surfer, a held empty shot, a downloaded picture, model or
 | `node tools/check.mjs` | world-check against refs/ |
 
 Frame times only count when no game is running on this PC: check `nvidia-smi` first.
+
+## Critic rounds (a separate agent, never me)
+
+### Round 1 (wave only): "a good game cinematic"
+
+| # | Worst first | What was done |
+| --- | --- | --- |
+| 1 | MAJOR wall is smeared paint | fine ribs only on the surface, what is seen through it bends with the broad shapes only |
+| 2 | MAJOR white water is cotton | bigger lumps, dark hollows, less mist in front |
+| 3 | MAJOR lip has no thickness | less powder, turquoise edge shows |
+| 4 | MAJOR no strong sun | sun seen through the lip, glitter on the flats |
+| 5 | MAJOR roof and curtain look like sky | roof tinted and thickened, threads of foam down the inside of the curtain |
+| 6 | MAJOR outline is a clean curve | real lumps in the shape, crest rises and dips |
+| 7 | back of the lip like combed hair | softer strands |
+| 8 | grey cut-outs on the flats | they were mirrored clouds with hard edges: blurred and tinted |
+| 9 | seam between lower and upper wall | reef pattern fades with distance through the water |
+| 10 | foam thin and repetitive | sharper lace, more of it near the break |
+| 11 | spray all one size | wider range, thrown in bunches |
+| 12 | white water meets the flats in a straight line | loose foam ahead of it, uneven front |
+| 13 | island like a backdrop | ridge shading, blue haze, broken beach |
+| 14 | too clean for a GoPro | left for the film stage |
+
+### Round 2 (wave only): "a very good game trailer"
+
+| # | Worst first | What was done |
+| --- | --- | --- |
+| 1 | MAJOR streaky wall | streak contrast nearly halved, more mirror in the skin |
+| 2 | MAJOR torn edges in the wall | the ray started from the displaced skin but was marched through the undisplaced field; now both agree |
+| 3 | MAJOR white water a tidy wedge | uneven front and height, taller bursts in bunches, neutral shadows |
+| 4 | MAJOR lip edge a fluffy rope | mist cut and bunched, clear edge shows between |
+| 5 | MAJOR broken lip corner | both skins of the lip now move the same way |
+| 6 | flat light | darker base, sun core clips |
+| 7 | too clean, no camera | left for the film stage |
+| 8 | flats like a texture | higher chop, foam gathered in patches |
+| 9 | the wave holds one pose | bursts vary; the shape itself still open |
+| 10 | clay clouds, plain island | fewer, frayed clouds; island still plain |
+
+Fixes after round 2 have not been judged by a critic yet.
+
+## Where it stands
+
+Wave stage done, WAVE-CHECK.md written. **Next step: wait for WAVE-GO.txt, read it, follow its notes, then build the rest**
+in this order: board and wake, camera (lens distortion, drops, shake), dolphins inside the wall, the film, the ride and the
+wipeout, sound, page and star-toast, README, critic rounds 3 and 4, RENDER-READY.md, wait for GO.txt.
