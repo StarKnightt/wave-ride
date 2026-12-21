@@ -2,7 +2,7 @@
 //   ?hud=0      no interface at all (recordings, checks)
 //   ?q=low|high|film   force a quality tier
 //   ?t=12.5     open frozen on that time
-//   ?cam=barrel with ?hud=0, hold on a named view
+//   ?cam=dolphins with ?hud=0, hold on one moment of the film (names in film/film.js)
 const params = new URLSearchParams(location.search);
 
 const TIERS = {

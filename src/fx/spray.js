@@ -39,8 +39,17 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
   var g = 9.8;
   if (kind == 0.0) {
     // drops torn from the edge of the falling lip
-    let x0 = mix(3.0, -10.0, r1.x);
-    let xr = unphase(x0, born);
+    var x0 = mix(3.0, -10.0, r1.x);
+    var xr = unphase(x0, born);
+    var there = 1.0;
+    if (r3.x > 0.62) {
+      // or from a section that breaks by itself further along
+      let k = select(1, 2, r3.x > 0.86);
+      xr = WARP[k].x + RUN.x * t + (r1.x - 0.5) * 3.0 * WARP[k].z;
+      x0 = phaseT(xr, born);
+      there = step(3.0, WARP[k].y) * step(-12.0, x0) * step(x0, 3.0) * step(unphase(-1.0, born), xr - 3.0);
+      x0 = max(x0, -10.0);
+    }
     let e = lipAt(lip, x0);
     let age = clamp((3.0 - x0) / 13.0, 0.0, 1.0);
     P = vec3f(xr, e.y, e.x) + vec3f(0.0, (r2.x - 0.4) * 0.5, (r2.y - 0.6) * 0.5);
@@ -51,10 +60,19 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
     if (r2.x > 0.80) { pic = floor(r4.y * 3.99); size = (0.25 + 0.55 * r4.x) * (0.4 + age) * (0.6 + u); }
     alpha = 0.95 * smoothstep(0.0, 0.12, u) * (1.0 - smoothstep(0.6, 1.0, u)) * smoothstep(0.0, 0.25, age + 0.1) * mix(0.30, 1.0, bunch(xr + RUN.x * born, born));
     if (r2.x > 0.80) { alpha *= 0.46; }
+    alpha *= there;
   } else if (kind == 1.0) {
     // the burst where it lands
-    let x0 = -9.0 - 30.0 * r1.x * r1.x;
-    let xr = unphase(x0, born);
+    var x0 = -9.0 - 30.0 * r1.x * r1.x;
+    var xr = unphase(x0, born);
+    var there = 1.0;
+    if (r1.y > 0.74) {
+      let k = select(1, 2, r1.y > 0.90);
+      xr = WARP[k].x + RUN.x * t + (r1.x - 0.5) * 2.4 * WARP[k].z;
+      x0 = phaseT(xr, born);
+      there = step(3.0, WARP[k].y) * step(x0, -7.5) * step(unphase(-1.0, born), xr - 3.0);
+      x0 = clamp(x0, -39.0, -7.5);
+    }
     let e = lipAt(lip, x0);
     P = vec3f(xr, -0.7, e.x + 0.2 + r2.x * 0.9);
     let burst = bunch((xr + RUN.x * born) * 0.55 + 3.0, born);
@@ -79,6 +97,7 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
       drag = 0.2;
       alpha = 0.92 * smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.35, 0.8, u));
     }
+    alpha *= there;
   } else if (kind == 2.0) {
     // the cloud that hangs over the white water
     let x0 = -12.0 - 62.0 * pow(r1.x, 1.25);
@@ -161,6 +180,8 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
   let V = toEye / max(dist, 1e-3);
   // sinks out of sight in the water, and never fills the lens
   alpha *= smoothstep(-0.25, 0.12, f.r + size * 0.2) * smoothstep(0.35 + size * 0.5, 1.2 + size * 1.6, dist);
+  // sheets are shapes, and a shape seen from close by is a cut-out
+  if (pic > 7.5) { alpha *= smoothstep(5.5, 11.0, dist) * mix(0.55, 1.0, smoothstep(10.0, 20.0, dist)); }
   var right = normalize(cross(vec3f(0.0, 1.0, 0.0), V) + vec3f(1e-5, 0.0, 0.0));
   var up = cross(V, right);
   // drops smear along their path, clouds only turn slowly
@@ -222,6 +243,8 @@ fn sprayFrag(P: vec3f, cam: vec3f, light: vec4f, uv: vec4f, atlas: texture_2d<f3
   var a = clamp(c.r * light.a, 0.0, 1.0);
   // clouds thin out where they touch the water instead of being cut by it
   if (uv.y < 0.3334) { a *= smoothstep(-0.03, soft, fieldAt(field, sf, P).r); }
+  // and a thrown sheet has no root: it dissolves toward where it came from
+  if (uv.y > 0.6667) { a *= smoothstep(0.02, 0.45, fract(uv.y * 3.0)) ; }
   // thinner toward the sun means lit, thicker means in its own shade
   let shade = clamp(0.88 + (c.r - d.r) * 1.5 + (c.g - 0.5) * 0.9, 0.35, 1.4);
   let colour = aerial(light.rgb * mix(vec3f(shade * shade, shade, sqrt(shade)), vec3f(shade), 0.55) * vec3f(0.90, 0.975, 1.02), cam, P);

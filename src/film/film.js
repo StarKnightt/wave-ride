@@ -52,7 +52,7 @@ function swimmers(t, w, bx) {
   // hero: slides up from behind out of the deep, stays at arm's length, rolls over to look, then pulls away
   const hx = curve([0, -6.0], [2.6, -0.9], [5.0, 0.35], [8.4, 0.75], [10.2, 1.7], [13.4, 13.0])(T), hd = curve([0, 5.0], [2.6, 1.9], [4.6, 0.85], [8.6, 0.65], [10.4, 0.9], [13.4, 2.0])(T);
   const hy = curve([0, 0.9], [2.6, 1.3], [5, 1.75], [7.4, 2.0], [9.4, 1.8], [13.4, 2.6])(T), look = smooth(5.6, 6.8, T) * (1 - smooth(8.2, 9.4, T));
-  go(0, { x: bx + hx, y: hy + 0.10 * sway(t, 0.9, 1), deep: hd, hz: 1.45 + 0.7 * smooth(10, 11.4, T), roll: 0.16 + 0.10 * sway(t, 0.6, 0) + 0.55 * look, yaw: 0.05 + 0.16 * (1 - smooth(1.5, 4.8, T)) - 0.07 * smooth(9.5, 11.5, T), pitch: 0.05 * sway(t, 0.8, 3) + 0.10 * (1 - smooth(1, 4, T)) });
+  go(0, { x: bx + hx, y: hy + 0.10 * sway(t, 0.9, 1), deep: hd, hz: 1.45 + 0.7 * smooth(10, 11.4, T), roll: 0.16 + 0.10 * sway(t, 0.6, 0) + 0.20 * look, yaw: 0.05 + 0.16 * (1 - smooth(1.5, 4.8, T)) - 0.07 * smooth(9.5, 11.5, T), pitch: 0.05 * sway(t, 0.8, 3) + 0.10 * (1 - smooth(1, 4, T)) });
   // the second overtakes above
   const kx = curve([0, 5.6], [3.0, 4.4], [6.5, 4.6], [9.0, 3.6], [11, 6.0], [13.4, 17])(T);
   go(1, { x: bx + kx, y: 2.9 + 0.22 * sway(t, 0.7, 5), deep: 1.35 + 0.3 * sway(t, 0.5, 2) + 2.6 * (1 - smooth(0.5, 3.4, T)), hz: 1.6 + 0.6 * smooth(10, 11.4, T), size: 0.93, roll: 0.10 + 0.18 * sway(t, 0.7, 1), pitch: 0.06 * sway(t, 0.9, 6) });
@@ -160,8 +160,16 @@ export function filmAt(t) {
   let pose;
   if (S.pose) { pose = S.pose(t); pose.look = pose.at.clone().sub(pose.pos).normalize(); }
   else pose = shake(eyeOn(b, S.eye(t)), time, S.rough);
-  return { shot: k, time, warp: w, board: b, past, pose, pod: S.pod ? S.pod(t, w, s.x) : [], exposure: S.exposure(t), spit: S.spit(t), wet: S.wet(t), sheet: S.film(t), bend: S.drone ? 0.04 : 0.13, white: 0, turn, inside: k < 4 && k !== 1 ? 1 : k === 4 ? 1 - smooth(30.8, 32.4, t) : 0 };
+  return { shot: k, time, warp: w, board: b, past, pose, pod: S.pod ? S.pod(t, w, s.x) : [], exposure: S.exposure(t), spit: S.spit(t), wet: S.wet(t), sheet: S.film(t), bend: S.drone ? 0.04 : 0.13, white: 0, turn, drone: S.drone ? 1 : 0, flat: S.flat ? 1 : 0, rise: S.flat ? smooth(41, 50, t) : 0, speed: 10, inside: k < 4 && k !== 1 ? 1 : k === 4 ? 1 - smooth(30.8, 32.4, t) : 0 };
 }
+
+/** What can be heard once, and when. */
+export const CUES = [
+  [1.9, 'boom', 0.5], [3.12, 'dunk', 0.5], [10.3, 'dunk', 0.8], [10.0, 'boom', 0.8],
+  [14.1, 'whistle', 0.35], [15.3, 'clicks', 0.5], [16.9, 'whistle', 0.7], [18.3, 'clicks', 0.9], [19.9, 'whistle', 0.9], [20.9, 'clicks', 0.8], [22.2, 'whistle', 0.7], [23.5, 'clicks', 0.6], [24.6, 'whistle', 0.5],
+  [29.35, 'spit', 1], [31.3, 'dunk', 1], [35.45, 'carve', 0.9], [36.25, 'dunk', 0.5],
+  [38.0, 'splash', 0.35], [38.35, 'splash', 0.3], [38.7, 'whistle', 0.35], [39.2, 'splash', 0.8], [39.45, 'splash', 0.7], [40.45, 'splash', 0.8], [40.95, 'dunk', 0.7],
+];
 
 /** One good moment of each planned shot, for checks and stills. */
 export const MOMENTS = { barrel: 0.6, throw: 3.0, drone: 7.0, squeeze: 10.6, arrive: 16.4, dolphins: 20.0, away: 25.4, rush: 30.4, exit: 32.4, carve: 36.6, leap: 38.4, next: 45.0, ending: 49.2 };

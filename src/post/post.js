@@ -82,7 +82,7 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
         // too near to be sharp: a soft-edged lens that shows a small upside-down picture of everything
         let on = 1.0 - smoothstep(0.40, 1.0, l);
         let dome = sqrt(max(1.0 - l * l, 0.0));
-        uv += (-d / size * (2.4 + 1.5 * h3.x) / asp * (0.35 + 0.65 * (1.0 - dome))) * on;
+        uv += (-d / size * (1.1 + 0.8 * h3.x) / asp * (0.35 + 0.65 * (1.0 - dome))) * on;
         veil = max(veil, on);
         rim += (smoothstep(0.30, 0.75, l) * (1.0 - smoothstep(0.75, 1.0, l))) * (0.07 * -d.y / max(radius, 1e-3) - 0.015);
       }
@@ -143,7 +143,9 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
     let b3 = textureSampleLevel(froth, wrapS, q * 0.21 + vec2f(-time * 0.35, time * 0.5), 2.0);
     let thick = clamp(b3.g * 0.9 + b1.r * 0.45 + b2.r * 0.25 - 0.10, 0.0, 1.0);
     let up = clamp(0.5 + (m * vec2f(0.0, 1.0)).x * c0.x + (m * vec2f(0.0, 1.0)).y * c0.y, 0.0, 1.0);
-    let wash = mix(vec3f(0.05, 0.36, 0.42), vec3f(1.25, 1.42, 1.42), thick) * (0.45 + 0.85 * up);
+    let grit = textureSampleLevel(froth, wrapS, q * 4.6 + vec2f(-time * 2.3, time * 1.7), 0.0).b * textureSampleLevel(froth, wrapS, q * 2.7 - vec2f(time * 1.3, -time * 2.1), 0.0).g;
+    let lit = smoothstep(-0.1, 1.1, up);
+    let wash = mix(vec3f(0.03, 0.27, 0.34), vec3f(1.30, 1.45, 1.45), thick) * mix(vec3f(0.22, 0.62, 0.68), vec3f(1.25), lit) + vec3f(1.6) * smoothstep(0.35, 0.7, grit) * lit;
     col = mix(col, wash, smoothstep(0.0, 1.0, clamp(lens.w * 1.9 - 0.9 * (1.0 - thick), 0.0, 1.0)));
   }
   col *= exposure;

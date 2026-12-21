@@ -51,7 +51,7 @@ export class World {
 
   /** @param warp how the wave is bent now; left out, it goes its own way */
   update(time, camera, warp = freeWarp(time, this.warp), pod = [], ride = null) {
-    this.board.mesh.visible = !!ride;
+    this.board.mesh.visible = !!ride && !ride.hidden;
     if (ride) putBoard(this.board, ride.board, ride.past);
     else { U.board.value.w = 0; U.track.value.y = 0; }
     warp.time = time;

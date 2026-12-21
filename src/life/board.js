@@ -66,7 +66,7 @@ fn boardFrag(W: vec3f, N0: vec3f, p: vec3f, uv: vec2f, m: mat4x4f, cam: vec3f, w
   var c = vec3f(0.80, 0.775, 0.70);
   let sweep = uv.x - 0.80 + 0.32 * abs(uv.y);
   let tip = smoothstep(-aa, aa, sweep);
-  c = mix(c, vec3f(0.80, 0.135, 0.055), tip);
+  c = mix(c, vec3f(1.0, 0.25, 0.085), tip);
   c = mix(c, vec3f(0.035, 0.13, 0.17), smoothstep(aa, -aa, abs(sweep + 0.018) - 0.0045));
   c = mix(c, vec3f(0.80, 0.135, 0.055), smoothstep(aa, -aa, abs(sweep + 0.034) - 0.0022));
   let grain = textureSampleGrad(nz, s, uv * vec2f(0.7, 21.0), gx * vec2f(0.7, 21.0), gy * vec2f(0.7, 21.0)).r;
@@ -84,7 +84,7 @@ fn boardFrag(W: vec3f, N0: vec3f, p: vec3f, uv: vec2f, m: mat4x4f, cam: vec3f, w
   let q1 = run * vec2f(0.55, 1.5);
   let f0 = textureSampleLevel(nz, s, q1, 1.0).r;
   let film = vec2f(textureSampleLevel(nz, s, q1 + vec2f(e, 0.0), 1.0).r - f0, textureSampleLevel(nz, s, q1 + vec2f(0.0, e), 1.0).r - f0) / e;
-  let sheetW = smoothstep(0.50, 0.62, f0 + 0.12 * wet + 0.10 * smoothstep(0.6, 1.0, uv.x));
+  let sheetW = 0.8 * smoothstep(0.50, 0.80, f0 + 0.06 * wet);
   let bq = vec2f(uv.x * 1.92 + time * 0.03, uv.y) * 34.0;
   let bi = floor(bq);
   let bh = fract(sin(vec2f(dot(bi, vec2f(127.1, 311.7)), dot(bi, vec2f(269.5, 183.3)))) * 43758.5453);
@@ -93,7 +93,7 @@ fn boardFrag(W: vec3f, N0: vec3f, p: vec3f, uv: vec2f, m: mat4x4f, cam: vec3f, w
   let bead = (1.0 - smoothstep(br * 0.8, br, length(bd))) * step(0.42, bh.x) * (1.0 - sheetW) * deck;
   let T = normalize(m[0].xyz);
   let B = normalize(m[2].xyz);
-  let tilt = film * 0.05 * sheetW + bd / br * bead * 0.75 + (vec2f(blob.r, blob.b) - 0.4) * 0.10 * waxed * (1.0 - sheetW);
+  let tilt = film * 0.016 * sheetW + bd / br * bead * 0.75 + (vec2f(blob.r, blob.b) - 0.4) * 0.10 * waxed * (1.0 - sheetW);
   N = normalize(N - T * tilt.x - B * tilt.y);
   let rough = mix(mix(0.20, 0.55, waxed), 0.05, max(sheetW, bead));
 
@@ -114,13 +114,14 @@ fn boardFrag(W: vec3f, N0: vec3f, p: vec3f, uv: vec2f, m: mat4x4f, cam: vec3f, w
   let NoV = max(dot(N, V), 0.02);
   let F = 0.04 + 0.96 * pow(1.0 - NoV, 5.0) / (1.0 + rough * 6.0);
   let fr = fieldAt(field, sf, W + R * 2.2 + vec3f(0.0, 0.1, 0.0));
-  let mirror = mix(atmos(normalize(vec3f(R.x, max(R.y, 0.03), R.z))), glow(fr) * 1.2, clamp(1.0 - fr.r * 0.9, 0.0, 1.0));
+  var mirror = mix(atmos(normalize(vec3f(R.x, max(R.y, 0.03), R.z))), glow(fr) * 1.2, clamp(1.0 - fr.r * 0.9, 0.0, 1.0));
+  mirror = min(mirror, vec3f(1.6));
   let H = normalize(V + SUN);
   let a2 = max(rough * rough, 0.0009);
   let nh = max(dot(N, H), 0.0);
   let dd = nh * nh * (a2 * a2 - 1.0) + 1.0;
   let spec = min(a2 * a2 / (3.14159 * dd * dd), 260.0) * (0.04 + 0.96 * pow(1.0 - max(dot(V, H), 0.0), 5.0)) * 0.25;
-  var col = c * (sun * max(dot(N, SUN), 0.0) + amb) * (1.0 - F) + mirror * F + SUNCOL * sunThrough(f) * spec * max(dot(N, SUN), 0.0) * nets * 0.6;
+  var col = c * (sun * max(dot(N, SUN), 0.0) + amb) * (1.0 - F) + mirror * F * 0.7 + c * vec3f(0.30, 0.10, 0.04) * tip * (1.0 - f.b) * 0.8 + SUNCOL * sunThrough(f) * spec * max(dot(N, SUN), 0.0) * nets * 0.6;
   return vec4f(aerial(col, cam, W), 1.0);
 }
 `, [fieldLib]);

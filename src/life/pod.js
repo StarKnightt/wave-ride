@@ -24,9 +24,9 @@ const wob = (t, k, a) => Math.sin(t * a + k * 1.7) * 0.6 + Math.sin(t * a * 1.73
 export function escort(w, t, x0, y0, near = 1) {
   const out = [], away = (1 - near) * (1 - near);
   const team = [
-    { dx: 2.1, y: 1.75, deep: 1.25, size: 1.0, hz: 1.75 },
-    { dx: 4.6, y: 2.75, deep: 2.0, size: 0.93, hz: 1.9 },
-    { dx: 0.2, y: 3.15, deep: 2.7, size: 1.05, hz: 1.6 },
+    { dx: 1.3, y: 1.75, deep: 1.25, size: 1.0, hz: 1.75 },
+    { dx: 3.3, y: 2.75, deep: 2.0, size: 0.93, hz: 1.9 },
+    { dx: -0.5, y: 3.0, deep: 2.7, size: 1.05, hz: 1.6 },
   ];
   team.forEach((m, k) => {
     const sway = wob(t, k, 0.55), rise = wob(t, k + 7, 0.7), burst = 0.75 + 0.25 * wob(t, k + 3, 0.9);

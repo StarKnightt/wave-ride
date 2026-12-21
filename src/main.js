@@ -7,6 +7,10 @@ import { VIEWS } from './views.js';
 import { freeWarp, calmWarp } from './wave/warp.js';
 import { escort, dolphin } from './life/pod.js';
 import { filmAt, FILM_LENGTH, MOMENTS } from './film/film.js';
+import { createRecorder } from './film/record.js';
+import { createUI, hideAll, showFallback } from './ui/ui.js';
+import { runPlayer, pilotAt } from './ui/player.js';
+import { renderSoundtrack, toWav } from './audio/score.js';
 
 const canvas = document.getElementById('view');
 const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.08, 30000);
@@ -28,13 +32,22 @@ async function createRenderer() {
 }
 
 async function main() {
-  const renderer = await createRenderer();
+  const ui = config.hud && config.startTime === null ? createUI() : null;
+  if (!ui) hideAll();
+  let renderer;
+  try { renderer = await createRenderer(); } catch (err) {
+    if (String(err.message) !== 'no-webgpu') throw err;
+    showFallback();
+    return;
+  }
   const world = new World(renderer);
-  await world.build((f, label) => console.log(`[load] ${Math.round(f * 100)}% ${label}`));
+  await world.build((f, label) => { console.log(`[load] ${Math.round(f * 100)}% ${label}`); ui?.loading(f, label); });
   const post = new Post(renderer, world.froth);
+  // shrinks the picture on machines that cannot hold the frame rate
+  let scale = 1;
   const resize = () => {
     let w = innerWidth * Math.min(devicePixelRatio, config.maxDpr), h = innerHeight * Math.min(devicePixelRatio, config.maxDpr);
-    const k = Math.min(1, Math.sqrt(config.maxPixels / (w * h)));
+    const k = Math.min(1, Math.sqrt(config.maxPixels / (w * h))) * scale;
     w = Math.max(2, Math.round(w * k));
     h = Math.max(2, Math.round(h * k));
     renderer.setPixelRatio(1);
@@ -76,9 +89,6 @@ async function main() {
   }
 
   const gpuDone = () => renderer.backend.device.queue.onSubmittedWorkDone();
-  let view = VIEWS[config.cam] || VIEWS.barrel;
-  let held = { t: config.startTime ?? 20, at: performance.now(), rate: config.startTime === null ? 1 : 0 };
-  const now = () => held.t + ((performance.now() - held.at) / 1000) * held.rate;
   let live = !config.params.has('hold');
 
   window.__wr = {
@@ -87,6 +97,8 @@ async function main() {
       live = false;
       for (let i = 2; i >= 0; i--) { const w = warp || freeWarp(t - i / 60, calmWarp()); draw(t - i / 60, pose, null, w, podAt ? (Array.isArray(podAt) ? escort(w, t - i / 60, podAt[0], podAt[1], podAt[2]) : podAt.list.map((q) => dolphin(w, q))) : undefined); await gpuDone(); }
     },
+    record: createRecorder({ renderer, post, camera, world, drawState }),
+    async soundtrack() { return toWav(await renderSoundtrack(48000)); },
     length: FILM_LENGTH, moments: MOMENTS, filmAt,
     /** film frame t */
     async film(t, over = null) {
@@ -114,13 +126,45 @@ async function main() {
       return (performance.now() - start) / frames;
     },
   };
+  // draws every picture once before anyone looks, so that no shader is built in the middle of a wave
+  if (ui) for (const t of [0.5, 20, 38.5]) { drawState(filmAt(t)); await gpuDone(); }
+
+  if (config.startTime !== null) { drawState(filmAt(config.startTime)); return; }
+
+  // keep the frame rate: drop resolution when frames run long, take it back when there is room
+  let frames = 0, since = performance.now(), good = 0;
+  const watchRate = (now) => {
+    if (++frames === 45) {
+      const ms = (now - since) / frames;
+      frames = 0;
+      since = now;
+      if (document.hidden || ms > 200) good = 0;
+      else if (ms > 21 && scale > 0.5) { scale = Math.max(0.5, scale - 0.12); good = 0; resize(); }
+      else if (ms < 17.5 && scale < 1) { if (++good >= 6) { scale = Math.min(1, scale + 0.08); good = 0; resize(); } }
+      else good = 0;
+    }
+    requestAnimationFrame(watchRate);
+  };
+  if (ui) {
+    Object.assign(window.__wr, { pilotAt, player: runPlayer({ ui, canvas, drawState, fade: (f) => { post.u.fadeIn.value = f; } }), get scale() { return scale; } });
+    requestAnimationFrame(watchRate);
+    return;
+  }
+
+  // ?hud=0: just the film, over and over, for screen recording. ?cam=name holds on one moment of it.
+  let begin = null, held = MOMENTS[config.cam] !== undefined ? { t: MOMENTS[config.cam], at: 0, rate: 0 } : null;
+  const now = () => held.t + ((performance.now() - held.at) / 1000) * held.rate;
   window.__worldTaste = {
     ready: true,
-    cameras: ['barrel', 'lip', 'exit', 'drone'],
-    setCamera(name) { view = VIEWS[name]; held = { t: 20, at: performance.now(), rate: 1 }; },
-    setTimeScale(rate) { held = { t: now(), at: performance.now(), rate }; },
+    cameras: Object.keys(MOMENTS),
+    setCamera(name) { held = { t: MOMENTS[name], at: performance.now(), rate: 0 }; },
+    setTimeScale(rate) { held = { t: held ? now() : 0, at: performance.now(), rate }; },
   };
-  const loop = () => { if (live) draw(now(), view); requestAnimationFrame(loop); };
+  const loop = (stamp) => {
+    begin ??= stamp;
+    if (live) drawState(filmAt(held ? now() : ((stamp - begin) / 1000) % FILM_LENGTH));
+    requestAnimationFrame(loop);
+  };
   requestAnimationFrame(loop);
 }
 

@@ -8,7 +8,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && node tools/publish-build.mjs",
-    "check": "node tools/check.mjs"
+    "check": "node tools/check.mjs",
+    "record": "node tools/record.mjs",
+    "ride": "node tools/ride-check.mjs",
+    "audio": "node tools/audio-check.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"
