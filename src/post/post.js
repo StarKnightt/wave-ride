@@ -58,7 +58,7 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
     let q0 = raw * asp;
     for (var k = 0; k < 3; k++) {
       let fk = f32(k);
-      let size = 3.2 + 3.6 * fk;
+      let size = 5.5 + 5.0 * fk;
       let q = q0 * size + vec2f(fk * 7.3, fk * 3.1);
       let id = floor(q);
       let h1 = lhash(id + fk * 17.0);
@@ -68,33 +68,44 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
       let age = fract(time / life + h1.y);
       let h2 = lhash(id * 1.37 + turn * 3.1 + fk);
       let h3 = lhash(id * 2.11 + turn * 1.7 + fk + 9.0);
-      if (h2.x > lens.x * (0.34 - 0.06 * fk)) { continue; }
+      if (h2.x > lens.x * (0.30 - 0.05 * fk)) { continue; }
       let slide = age * age * (0.10 + 0.35 * h3.y);
       let at = 0.32 + 0.36 * vec2f(h3.x, h2.y) + vec2f(0.03 * sin(age * 9.0 + h2.x * 6.0), slide);
       var d = fract(q) - at;
-      let radius = (0.10 + 0.19 * h1.y * h2.y) * smoothstep(0.0, 0.03, age) * (1.0 - smoothstep(0.80, 1.0, age));
+      // the middle of the glass is kept clear, and so is the place where the board shows
+      let mid = ((id + at - vec2f(fk * 7.3, fk * 3.1)) / size - 0.5 * asp);
+      if (length(mid * vec2f(0.9, 1.0)) < 0.33 || (abs(mid.x) < 0.30 && mid.y > 0.0)) { continue; }
+      let radius = (0.09 + 0.20 * h1.y * h2.y) * smoothstep(0.0, 0.03, age) * (1.0 - smoothstep(0.80, 1.0, age));
       // not a circle: pulled down by its weight, uneven at the edge
       let ang = atan2(d.y, d.x);
-      let shape = 1.0 + 0.10 * sin(ang * 2.0 + h2.y * 6.0) + 0.07 * sin(ang * 3.0 + h3.x * 6.0);
+      let shape = 1.0 + 0.15 * sin(ang * 2.0 + h2.y * 6.0) + 0.10 * sin(ang * 3.0 + h3.x * 6.0) + 0.05 * sin(ang * 5.0 + h1.x * 6.0);
       d.y *= select(1.0, 0.82, d.y > 0.0);
       let l = length(d) / max(radius * shape, 1e-3);
       if (l < 1.0) {
         // too near to be sharp: a soft-edged lens that shows a small upside-down picture of everything
-        let on = 1.0 - smoothstep(0.40, 1.0, l);
+        let on = 1.0 - smoothstep(0.62, 1.0, l);
         let dome = sqrt(max(1.0 - l * l, 0.0));
-        uv += (-d / size * (1.1 + 0.8 * h3.x) / asp * (0.35 + 0.65 * (1.0 - dome))) * on;
-        veil = max(veil, on);
-        rim += (smoothstep(0.30, 0.75, l) * (1.0 - smoothstep(0.75, 1.0, l))) * (0.07 * -d.y / max(radius, 1e-3) - 0.015);
+        uv += (-d / size * (2.6 + 1.0 * h3.x) / asp * (0.35 + 0.65 * (1.0 - dome))) * on;
+        veil = max(veil, on * 0.6);
+        // a spark of the sun in its upper edge
+        rim += 1.6 * exp(-dot(d - vec2f(-0.25, -0.45) * radius, d - vec2f(-0.25, -0.45) * radius) / (radius * radius * 0.018));
+        rim += (smoothstep(0.30, 0.75, l) * (1.0 - smoothstep(0.75, 1.0, l))) * (0.34 * d.y / max(radius, 1e-3) - 0.10);
       }
     }
   }
   if (lens.y > 0.01) {
-    // a whole sheet of water running down over it
-    let q = raw * asp + vec2f(0.0, -time * 0.9);
-    let e = 0.004;
-    let f0 = sheetOf(q, time);
-    uv += vec2f(sheetOf(q + vec2f(e, 0.0), time) - f0, sheetOf(q + vec2f(0.0, e), time) - f0) / e * 0.0085 * lens.y;
-    veil = max(veil, lens.y);
+    // a few big uneven tongues of water running off it, with clear glass between them
+    let q = raw * asp + vec2f(0.0, -time * 1.25);
+    let e = 0.012;
+    let gone = 1.0 - lens.y;
+    let f0 = tongues(q);
+    let edgeAt = 0.30 + 0.42 * gone + 0.22 * gone * (1.0 - raw.y);
+    let in0 = smoothstep(edgeAt, edgeAt + 0.16, f0);
+    let slope = vec2f(tongues(q + vec2f(e, 0.0)) - f0, tongues(q + vec2f(0.0, e)) - f0) / e;
+    let rimmed = in0 * (1.0 - in0) * 4.0;
+    uv += clamp(slope * 0.0048, vec2f(-0.014), vec2f(0.014)) * in0;
+    veil = max(veil, in0);
+    rim += rimmed * clamp(-slope.y * 0.10 - slope.x * 0.05, -0.18, 0.55) + in0 * 0.05;
   }
   uv = clamp(uv, vec2f(0.001), vec2f(0.999));
   let t = 1.0 / res;
@@ -125,12 +136,16 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
     col = mix(col, sum / wsum, edge);
   }
   if (veil > 0.0) {
-    let far = 15.0 * t * veil * res.y / 1080.0;
-    let soft = (textureSampleLevel(src, s, uv + far * vec2f(1.0, 0.35), 0.0).rgb + textureSampleLevel(src, s, uv + far * vec2f(-0.35, 1.0), 0.0).rgb
-      + textureSampleLevel(src, s, uv + far * vec2f(-1.0, -0.35), 0.0).rgb + textureSampleLevel(src, s, uv + far * vec2f(0.35, -1.0), 0.0).rgb
-      + textureSampleLevel(src, s, uv + far * vec2f(0.33, 0.45), 0.0).rgb + textureSampleLevel(src, s, uv + far * vec2f(-0.45, 0.33), 0.0).rgb
-      + textureSampleLevel(src, s, uv + far * vec2f(-0.33, -0.45), 0.0).rgb + textureSampleLevel(src, s, uv + far * vec2f(0.45, -0.33), 0.0).rgb) * 0.125;
-    col = mix(col, min(soft, vec3f(6.0)), min(veil * 1.2, 1.0)) * (1.0 + clamp(rim, -0.25, 0.5));
+    // a dense turning spiral, so that bright drops melt into it instead of leaving copies of themselves
+    let far = 17.0 * t * veil * res.y / 1080.0;
+    let turn0 = lhash(p + fract(time) * 61.0).x * 6.2831853;
+    var soft = vec3f(0.0);
+    for (var i = 0; i < 22; i++) {
+      let a = f32(i) * 2.3999632 + turn0;
+      soft += min(textureSampleLevel(src, s, uv + far * sqrt((f32(i) + 0.5) / 22.0) * vec2f(cos(a), sin(a)), 0.0).rgb, vec3f(4.0));
+    }
+    soft /= 22.0;
+    col = mix(col, min(soft, vec3f(6.0)), min(veil * 1.2, 1.0)) * (1.0 + clamp(rim, -0.4, 1.4));
   }
   col += textureSampleLevel(bloom, s, uv, 0.0).rgb * 0.022;
   if (lens.w > 0.001) {
@@ -156,17 +171,26 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
   col = mix(mix(film, hue, 0.45), vec3f(1.0), smoothstep(5.0, 40.0, l0));
   let l = dot(col, vec3f(0.2126, 0.7152, 0.0722));
   col = clamp(mix(vec3f(l), col, 0.90), vec3f(0.0), vec3f(1.0));
-  col = mix(col, col * col * (3.0 - 2.0 * col), 0.58);
+  col = mix(col, col * col * (3.0 - 2.0 * col), 0.72);
   var srgb = select(1.055 * pow(col, vec3f(1.0 / 2.4)) - 0.055, col * 12.92, col <= vec3f(0.0031308));
   // half a level of noise, only so the sky does not band
   let n = fract(sin(dot(p + vec2f(fract(time * 7.31) * 311.0, fract(time * 3.17) * 173.0), vec2f(12.9898, 78.233))) * 43758.5453);
   srgb += (n - 0.5) * (1.2 / 255.0);
   return vec4f(srgb * fadeIn, 1.0);
 }
-// thickness of water sliding down glass: long tongues that wander sideways
-fn sheetOf(q: vec2f, t: f32) -> f32 {
-  let w = q + vec2f(0.10 * sin(q.y * 3.1 + 1.0) + 0.05 * sin(q.y * 7.7 + t), 0.0);
-  return sin(w.x * 9.0 + 1.3 * sin(w.y * 2.3)) * 0.5 + sin(w.x * 21.0 + 2.1 * sin(w.y * 3.7 + 2.0) + 0.7) * 0.28 + sin(w.x * 43.0 + 1.7 * sin(w.y * 6.1 + 4.0)) * 0.12 + sin(w.y * 8.0 + 2.0 * sin(w.x * 6.0)) * 0.35;
+// thickness of water sliding down glass
+fn tongues(q: vec2f) -> f32 {
+  let w = q + vec2f(0.16 * (soft2(q * vec2f(1.1, 2.3) + 5.0) - 0.5), 0.0);
+  // each layer lies at its own angle, so no grid can show
+  let a = vec2f(w.x * 0.95 + w.y * 0.10, w.y * 0.55 - w.x * 0.31);
+  let b = vec2f(w.x * 0.80 - w.y * 0.22, w.y * 0.60 + w.x * 0.60);
+  return soft2(a * vec2f(3.1, 1.3)) * 0.60 + soft2(b * vec2f(6.3, 3.1) + 11.0) * 0.30 + soft2(a.yx * vec2f(9.0, 11.0) + 3.0) * 0.10;
+}
+fn soft2(p: vec2f) -> f32 {
+  let i = floor(p);
+  let f = p - i;
+  let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  return mix(mix(lhash(i).x, lhash(i + vec2f(1.0, 0.0)).x, u.x), mix(lhash(i + vec2f(0.0, 1.0)).x, lhash(i + vec2f(1.0, 1.0)).x, u.x), u.y);
 }
 fn lhash(p: vec2f) -> vec2f {
   var q = fract(vec3f(p.xyx) * vec3f(0.1031, 0.1030, 0.0973));

@@ -57,7 +57,8 @@ fn sheetVertex(a: vec3f, warp: mat4x4f, rows: texture_2d<f32>, posT: texture_2d<
   let rf = mix(textureLoad(rows, vec2i(i32(rq), 0), 0).r, textureLoad(rows, vec2i(min(i32(rq) + 1, 4095), 0), 0).r, fract(rq));
   let r0 = i32(rf);
   let rk = fract(rf);
-  let tall = WARP[0].y * smoothstep(-200.0, -165.0, wx) * (1.0 - smoothstep(225.0, 260.0, wx));
+  let uneven = clamp(WARP[2].w - 1.0, 0.0, 1.5);
+  let tall = tallAt(wx) * smoothstep(-200.0, -165.0, wx) * (1.0 - smoothstep(225.0, 260.0, wx));
   var v = textureLoad(vs, vec2i(i32(a.x), 0), 0).r;
   var j = a.x;
   // the lip's edge is ragged: pull it back along the sheet by a different amount for each strand of water
@@ -65,7 +66,7 @@ fn sheetVertex(a: vec3f, warp: mat4x4f, rows: texture_2d<f32>, posT: texture_2d<
   let age = clamp((3.0 - x) / 13.0, 0.0, 1.0);
   if (v > 12.5 && v < 23.5 && x < 6.0 && x > -10.5) {
     let n = textureSampleLevel(nz, sr, vec2f(X * 0.031, 0.31), 2.5).r * 0.62 + textureSampleLevel(nz, sr, vec2f(X * 0.127, 0.71), 4.5).r * 0.38;
-    let pull = smoothstep(0.34, 0.72, n) * 0.40 * smoothstep(0.03, 0.4, age) * (1.0 - smoothstep(0.8, 1.0, age));
+    let pull = smoothstep(0.30, 0.80, n) * 0.15 * smoothstep(0.03, 0.4, age) * (1.0 - smoothstep(0.8, 1.0, age));
     let tip = textureLoad(vs, vec2i(1, 1), 0).r;
     if (v <= 18.0) { j = j - (j - textureLoad(vs, vec2i(2, 1), 0).r) * pull; }
     else { j = j + (textureLoad(vs, vec2i(3, 1), 0).r - j) * pull; }
@@ -84,7 +85,7 @@ fn sheetVertex(a: vec3f, warp: mat4x4f, rows: texture_2d<f32>, posT: texture_2d<
   let lab = vec2f(X, mix(p.z, p.w, outer) + drift.y);
   // chop, full on the flats, calmer where the face is stretched tight
   let taut = smoothstep(5.2, 9.0, v) * (1.0 - smoothstep(24.0, 27.5, v)) * smoothstep(60.0, 16.0, x);
-  let k = mix(1.0, 0.3, taut);
+  let k = mix(1.0, 0.3 + 0.35 * min(uneven, 1.0), taut);
   let far = max(0.0, max(-34.0 - wx, wx - 32.0));
   let spacing = 0.105 + far * 0.022;
   let l1 = max(log2(spacing / (L.y / 256.0)), 0.0);
@@ -190,10 +191,14 @@ fn podAt(P: vec3f, rd: vec3f, cam: vec3f, many: f32, c0: mat4x4f, c1: mat4x4f, v
     // the further in, the softer
     let lod = clamp(t * 0.55, 0.0, 4.0);
     let e = exp2(lod) * 0.7 / vec2f(textureDimensions(podT));
-    let s = (textureSampleLevel(podT, ps, uv + e, lod) + textureSampleLevel(podT, ps, uv - e, lod) + textureSampleLevel(podT, ps, uv + e * vec2f(1.0, -1.0), lod) + textureSampleLevel(podT, ps, uv + e * vec2f(-1.0, 1.0), lod)) * 0.25;
+    var s = vec4f(0.0);
+    for (var j = 0; j < 4; j++) {
+      let o = e * vec2f(select(-1.0, 1.0, j < 2), select(-1.0, 1.0, (j & 1) == 0));
+      let q = textureSampleLevel(podT, ps, uv + o, lod);
+      // only what belongs to this animal: another may be behind or in front of it
+      if (q.w > 0.004 && abs(q.z / q.w - f32(i) - 1.0) < 0.12) { s += q * 0.25; }
+    }
     if (s.w < 0.004) { continue; }
-    // another animal behind or in front of this one
-    if (abs(s.z / s.w - f32(i) - 1.0) > 0.35) { continue; }
     if (best.w < 0.004 || (s.w > 0.5 && t < best.z) || best.w < s.w * 0.5) { best = vec4f(s.x / s.w, s.y / s.w, t, clamp(s.w, 0.0, 1.0)); }
   }
   return best;
@@ -430,10 +435,11 @@ fn sheetFrag(P: vec3f, warp: mat4x4f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f
 
   let taut = smoothstep(5.0, 8.6, v) * (1.0 - smoothstep(24.5, 28.0, v)) * smoothstep(70.0, 18.0, x);
   let outer = smoothstep(17.3, 18.7, v);
+  let loosened = taut * (1.0 - 0.45 * clamp(WARP[2].w - 1.0, 0.0, 1.0));
   var k: Skin;
-  if (outer < 0.999) { k = skinAt(labI, gxI, gyI, L, amp, taut, time, s0, s1, s2, silk, froth, sr); }
+  if (outer < 0.999) { k = skinAt(labI, gxI, gyI, L, amp, loosened, time, s0, s1, s2, silk, froth, sr); }
   if (outer > 0.001) {
-    let b = skinAt(labO, gxO, gyO, L, amp, taut, time, s0, s1, s2, silk, froth, sr);
+    let b = skinAt(labO, gxO, gyO, L, amp, loosened, time, s0, s1, s2, silk, froth, sr);
     if (outer > 0.999) { k = b; }
     else { k.slope = mix(k.slope, b.slope, outer); k.rib = mix(k.rib, b.rib, outer); k.threads = mix(k.threads, b.threads, outer); k.lace = mix(k.lace, b.lace, outer); k.lace2 = mix(k.lace2, b.lace2, outer); }
   }
@@ -454,7 +460,8 @@ fn sheetFrag(P: vec3f, warp: mat4x4f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f
   // the foam ball chasing up the tube
   let ball = smoothstep(-19.0, -26.0, x) * step(v, 18.5) * smoothstep(4.8, 6.0, v);
   // what earlier waves left behind, stretched up the face
-  let old = 0.21 * (1.0 - smoothstep(6.8, 9.6, v)) * (0.6 + 0.8 * smoothstep(0.4, 0.62, textureSampleLevel(nz, sr, labI * 0.017, 0.0).r)) * step(v, 18.0);
+  let openF = smoothstep(3.0, 12.0, x) * clamp(WARP[2].w - 1.0, 0.0, 1.0);
+  let old = (0.21 + 0.05 * openF) * (1.0 - smoothstep(6.8 + 1.5 * openF, 9.6 + 6.5 * openF, v)) * (0.6 + 0.8 * smoothstep(0.4, 0.62, textureSampleLevel(nz, sr, labI * 0.017, 0.0).r)) * step(v, 18.0);
   let trail = smoothstep(26.0, 28.0, v) * smoothstep(-2.0, -22.0, x) * 0.62 * exp(-max(-P.z - 9.0, 0.0) / 26.0);
   let inthreads = max(max(max(fringe * 0.80, fall), crest), inner);
   let front = 9.6 + (-10.0 - x) * 0.09;
@@ -470,9 +477,9 @@ fn sheetFrag(P: vec3f, warp: mat4x4f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f
     if (k0.x < 9000.0 && k1.x < 9000.0) {
       let tk = mix(k0, k1, fract(max(wi, 0.0)));
       let off = labI.y - tk.x + (textureSampleLevel(nz, sr, labI * vec2f(0.21, 0.21), 1.0).r - 0.5) * (0.10 + 0.5 * tk.y);
-      let wide = 0.10 + 0.20 * tk.y + 0.10 * abs(tk.z);
-      let live = smoothstep(-2.5, 1.0, wi) * exp(-tk.y / 2.2) * smoothstep(3.6, 2.6, tk.y);
-      wake = live * exp(-off * off / (wide * wide)) * (0.95 + 0.5 * abs(tk.z));
+      let wide = 0.13 + 0.42 * tk.y + 0.10 * abs(tk.z);
+      let live = smoothstep(-2.5, 1.0, wi) * exp(-tk.y / 0.9) * smoothstep(2.6, 1.6, tk.y);
+      wake = live * exp(-off * off / (wide * wide)) * (0.80 + 0.5 * abs(tk.z));
       // the two small walls of water that run away from it
       let arm = abs(off) - 0.16 - 0.55 * tk.y;
       groove = live * arm / 0.10 * exp(-arm * arm / 0.02) * sign(off);
@@ -482,6 +489,7 @@ fn sheetFrag(P: vec3f, warp: mat4x4f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f
 
   // the thin edge breaks into holes and drops
   var solidness = 1.0;
+  var rimmed = 0.0;
   let torn = k.threads * 0.55 + k.lace2.r * 0.25 + k.lace2.a * 0.2;
   if (x < 2.0 && x > -10.5) {
     // it comes down in fingers: every strand of water ends at its own height, and thins out to threads first
@@ -489,10 +497,13 @@ fn sheetFrag(P: vec3f, warp: mat4x4f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f
     let f1 = vnoise(fx * 0.9);
     let f2 = vnoise(fx * 3.1 + 7.0);
     let f3 = vnoise(fx * 9.7 + 31.0);
-    let finger = age * age * (1.9 * f1 * f1 + 1.0 * f2 * f2 + 0.5 * f3) + 0.05 * f3;
+    let f4 = vnoise(fx * 27.0 + 3.0);
+    let finger = age * age * (0.75 * f1 * f1 + 0.75 * f2 * f2 + 0.75 * f3 * f3 + 0.65 * f4 * f4) + 0.05 * f3;
     let left = (away - finger) / (0.10 + 0.75 * age * age);
     let s0a = left + (torn - 0.42) * 2.6;
     solidness = smoothstep(-0.12, 0.12, s0a / max(fwidth(s0a) * 0.9, 0.12) * 0.12);
+    // the water that hangs at the very edge is thick, round and full of air
+    rimmed = exp(-max(s0a, 0.0) * 1.3) * smoothstep(0.02, 0.22, age);
     if (solidness < 0.02) { discard; }
   }
 
@@ -524,7 +535,7 @@ fn sheetFrag(P: vec3f, warp: mat4x4f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f
     if (pod.x > 0.5 && inWave > 0.5) {
       // only the broad heave of the wall bends them, the fine ripples would shred their outline
       let sw = vec2f(1.0 / 7.0, 1.0 / 17.0);
-      let broad = textureSampleLevel(silk, sr, labI * sw, 5.0).xy * sw * 0.10 + textureSampleLevel(silk, sr, labI * sw, 3.2).xy * sw * 0.022;
+      let broad = textureSampleLevel(silk, sr, labI * sw, 5.2).xy * sw * 0.055 + textureSampleLevel(silk, sr, labI * sw, 3.6).xy * sw * 0.009;
       // seen along the wall every ripple counts for more, so there they are allowed less
       let calm = clamp(dot(Ng, V) * 1.5, 0.15, 1.0) * 0.8;
       let Np = normalize(Ng - (ex * broad.x + ea * broad.y) * calm);
@@ -547,7 +558,10 @@ fn sheetFrag(P: vec3f, warp: mat4x4f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f
     if (taut > 0.01 && v < 18.5) {
       let rg = refract(-V, normalize(N + V * max(0.12 - NoV, 0.0)), 0.75);
       let mg = max(dot(rg, SUN), 0.0);
-      let speck = textureSampleGrad(nz, sr, labI * vec2f(1.9, 0.9) + time * 0.05, gxI * 1.9, gyI * 1.4).g;
+      // two layers whose periods never meet, so that nothing repeats along the crest
+      let q1 = vec2f(labI.x * 0.93 + labI.y * 0.21, labI.y * 0.47 - labI.x * 0.33);
+      let q2 = vec2f(labI.x * 1.61 - labI.y * 0.37, labI.y * 0.71 + labI.x * 0.52);
+      let speck = clamp(0.5 + (textureSampleGrad(nz, sr, q1 + time * 0.05, gxI * 1.0, gyI * 0.6).g + textureSampleGrad(nz, sr, q2 - time * 0.04, gxI * 1.7, gyI * 0.8).g - 1.0) * 0.75, 0.0, 1.0);
       colour += SUNCOL * vec3f(0.80, 1.0, 0.97) * exp(-KSUN * here.g * 0.8) * (pow(mg, 420.0) * 3.0 * smoothstep(0.35, 0.65, speck) + pow(mg, 60.0) * 4.0 * pow(clamp(speck * 1.5, 0.0, 1.0), 14.0)) * taut;
     }
     let H = normalize(V + SUN);
@@ -566,6 +580,11 @@ fn sheetFrag(P: vec3f, warp: mat4x4f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f
   let lines = k.rib * taut * (1.0 - white) * (0.35 + 0.65 * smoothstep(24.0, 5.0, dist)) * smoothstep(40.0, 10.0, x);
   let foot2o = max(length(gxO), length(gyO));
   var cover = max(max(cThreads * 0.92, cLace * 0.95), lines * 0.55);
+  // foam up close is bubbles and holes, not a drawn line; and it stays off what swims behind the glass
+  let holes = textureSampleGrad(froth, sr, labI * 1.9 + 0.7, gxI * 1.9, gyI * 1.9);
+  let near1 = smoothstep(14.0, 4.0, dist) * step(v, 18.0);
+  cover *= mix(1.0, smoothstep(0.24, 0.52, holes.r * 0.6 + holes.g * 0.5), near1 * 0.85) * (1.0 - 0.94 * POD.w);
+  cover = max(cover, rimmed * (0.45 + 0.5 * smoothstep(0.3, 0.6, k.lace2.g)));
   let sp = k.lace.g * 0.35 + k.lace2.g * 0.25 + k.lace2.r * 0.25 + k.lace2.a * 0.3;
   let cSolid = smoothstep(1.02 - solid * 1.1, 1.22 - solid * 1.1, sp + 0.16);
   var gaps = 1.0;
@@ -610,7 +629,7 @@ fn sheetFrag(P: vec3f, warp: mat4x4f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f
     // the glow of the water behind it comes through as well
     lit += (colour * 0.35 + glow(here) * 0.5) * (1.0 - 0.85 * max(white, solid));
     // thin foam lets the water show through it
-    colour = mix(colour, colour * 0.7 + lit * vec3f(0.16, 0.27, 0.28), clamp(max(inthreads, laced) * 0.55 - cover * 0.3, 0.0, 0.5));
+    colour = mix(colour, colour * 0.7 + lit * vec3f(0.16, 0.27, 0.28), clamp(max(inthreads, laced) * 0.55 - cover * 0.3, 0.0, 0.5) * mix(1.0, smoothstep(0.24, 0.52, holes.r * 0.6 + holes.g * 0.5), near1 * 0.8) * (1.0 - 0.94 * POD.w));
     colour = mix(colour, lit, cover);
   }
   colour = aerial(colour, cam, P);
@@ -625,13 +644,15 @@ fn seaBase(a: vec3f, cam: vec3f, yaw: f32, arc: f32) -> vec2f {
 }
 `);
 const seaVertex = wgslFn(/* wgsl */`
-fn seaVertex(base: vec2f, a: vec3f, d0: texture_2d<f32>, d1: texture_2d<f32>, d2: texture_2d<f32>, s: sampler, L: vec3f, amp: vec3f, drift: vec2f, N: f32) -> vec3f {
+fn seaVertex(base: vec2f, a: vec3f, board: vec4f, d0: texture_2d<f32>, d1: texture_2d<f32>, d2: texture_2d<f32>, s: sampler, L: vec3f, amp: vec3f, drift: vec2f, N: f32) -> vec3f {
   let spacing = max(a.y, 0.001);
   let lab = base + drift;
+  let bq = base - board.xz;
+  let calm = 1.0 - board.w * exp(-dot(bq, bq) / 3.5);
   var p = vec3f(base.x, 0.0, base.y);
-  p += textureSampleLevel(d0, s, lab / L.x, max(log2(spacing / (L.x / N)) + 0.3, 0.0)).xyz * amp.x;
-  p += textureSampleLevel(d1, s, lab / L.y, max(log2(spacing / (L.y / N)) + 0.3, 0.0)).xyz * amp.y;
-  p += textureSampleLevel(d2, s, lab / L.z, max(log2(spacing / (L.z / N)) + 0.3, 0.0)).xyz * amp.z * smoothstep(2.0, 0.5, spacing);
+  p += textureSampleLevel(d0, s, lab / L.x, max(log2(spacing / (L.x / N)) + 0.3, 0.0)).xyz * amp.x * calm;
+  p += textureSampleLevel(d1, s, lab / L.y, max(log2(spacing / (L.y / N)) + 0.3, 0.0)).xyz * amp.y * calm;
+  p += textureSampleLevel(d2, s, lab / L.z, max(log2(spacing / (L.z / N)) + 0.3, 0.0)).xyz * calm * amp.z * smoothstep(2.0, 0.5, spacing);
   return p;
 }
 `);
@@ -762,7 +783,7 @@ export class Water {
     const p = sheet.posData, last = (sheet.NV - 1) * 4;
     const sea = new THREE.NodeMaterial();
     sea.side = THREE.DoubleSide;
-    sea.positionNode = seaVertex({ base, a, d0, d1, d2, s: sampler(d0), L, amp: U.waveAmp, drift: U.drift, N: sim.N });
+    sea.positionNode = seaVertex({ board: U.board, base, a, d0, d1, d2, s: sampler(d0), L, amp: U.waveAmp, drift: U.drift, N: sim.N });
     sea.fragmentNode = seaFrag({ P: positionWorld, base: varying(base, 'vBase'), ...common, zs: uniform(new THREE.Vector2(p[last], p[0])), foamT: sim.foamNode });
     this.sea = new THREE.Mesh(fanGeometry(config.oceanRings, config.oceanSegments), sea);
     this.sea.frustumCulled = false;

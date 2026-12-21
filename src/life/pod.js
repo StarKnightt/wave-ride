@@ -32,7 +32,7 @@ export function escort(w, t, x0, y0, near = 1) {
     const sway = wob(t, k, 0.55), rise = wob(t, k + 7, 0.7), burst = 0.75 + 0.25 * wob(t, k + 3, 0.9);
     out.push(dolphin(w, {
       x: x0 + m.dx + sway * 0.55 - away * 7, y: y0 + m.y - 1.2 + rise * 0.28 - away * 1.4, deep: m.deep + 0.25 * wob(t, k + 11, 0.5) + away * 5,
-      yaw: 0.10 + 0.12 * Math.cos(t * 0.55 + k * 1.7) - away * 0.2, pitch: 0.10 * Math.cos(t * 0.7 + (k + 7) * 1.7) + 0.04 + away * 0.25, roll: 0.12 + 0.28 * wob(t, k + 5, 0.45),
+      yaw: 0.10 + 0.12 * Math.cos(t * 0.55 + k * 1.7) - away * 0.2, pitch: 0.10 * Math.cos(t * 0.7 + (k + 7) * 1.7) + 0.04 + away * 0.25, roll: -0.24 + 0.16 * wob(t, k + 5, 0.45),
       beat: t * Math.PI * 2 * m.hz + k * 2.1, strength: burst, bend: 0.25 * wob(t, k + 2, 0.55), flip: 0.25 + 0.2 * wob(t, k + 4, 0.8), size: m.size,
     }));
   });

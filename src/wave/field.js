@@ -13,7 +13,7 @@ export const EDGE = { x0: -200, x1: 260 };
 export const BOX = { cx: -8, k: 8, q: 2.85, y0: -3.5, y1: 9.5, z0: -24, z1: 15 };
 export const FIELD_WGSL = /* wgsl */`
 fn fieldAt(t: texture_3d<f32>, s: sampler, p0: vec3f) -> vec4f {
-  let p = vec3f(phase(p0.x), p0.y / WARP[0].y, p0.z);
+  let p = vec3f(phase(p0.x), p0.y / tallAt(p0.x), p0.z);
   let q = (p.x - (${BOX.cx.toFixed(1)})) / ${BOX.k.toFixed(1)};
   let u = 0.5 + 0.5 * log(q + sqrt(q * q + 1.0)) / ${BOX.q.toFixed(3)};
   let f = textureSampleLevel(t, s, vec3f(u, (p.y - (${BOX.y0.toFixed(1)})) / ${(BOX.y1 - BOX.y0).toFixed(1)}, (p.z - (${BOX.z0.toFixed(1)})) / ${(BOX.z1 - BOX.z0).toFixed(1)}), 0.0);

@@ -18,6 +18,11 @@ fn phaseT(x: f32, t: f32) -> f32 {
   return x * WARP[0].z + WARP[0].w - (WARP[0].x + n) * near - WARP[1].y * exp(-a * a) - WARP[2].y * exp(-b * b);
 }
 fn phase(x: f32) -> f32 { return phaseT(x, WARP[1].w); }
+// a crest is never one height: it rises to peaks and sags between them, more so when the sea is restless
+fn tallAt(x: f32) -> f32 {
+  let X = x + RUN.x * WARP[1].w;
+  return WARP[0].y * (1.0 + clamp(WARP[2].w - 1.0, 0.0, 1.5) * 0.055 * (sin(X * 0.17) + 0.6 * sin(X * 0.41 + 1.0)));
+}
 // where along the crest a given stage of the main curl stood at time t
 fn unphase(s: f32, t: f32) -> f32 {
   var x = (s - WARP[0].w) / WARP[0].z;

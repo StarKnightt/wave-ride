@@ -40,11 +40,11 @@ fn paint(P: vec3f, N0: vec3f, cam: vec3f, nz: texture_2d<f32>, s: sampler) -> ve
   var alb = mix(forest, rock, smoothstep(0.52, 0.74, steep + (a.g - 0.5) * 0.35));
   let sand = smoothstep(4.5, 2.5, P.y + (b.r - 0.5) * 3.0) * smoothstep(0.50, 0.58, a.b + (b0.g - 0.5) * 0.4) * 0.7;
   alb = mix(alb, vec3f(0.62, 0.55, 0.42), sand);
-  let light = SUNCOL * 0.5 * max(dot(N, SUN), 0.0) + SKYAMB * (0.25 + 0.3 * N.y);
+  let light = SUNCOL * 1.05 * smoothstep(0.05, 1.0, dot(N, SUN)) + SKYAMB * (0.16 + 0.24 * N.y);
   let lit = alb * light;
   // the trade wind has washed the air clean
-  let far = mix(lit, aerial(lit, cam, P), 0.72);
-  return vec4f(mix(far, vec3f(0.30, 0.47, 0.62), 0.22 * exp(-P.y / 90.0)), 1.0);
+  let far = mix(lit, aerial(lit, cam, P), 0.55);
+  return vec4f(mix(far, vec3f(0.30, 0.47, 0.62), 0.18 * exp(-P.y / 90.0)), 1.0);
 }
 `, [skyLib]);
 
