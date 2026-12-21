@@ -33,17 +33,18 @@ fn paint(P: vec3f, N0: vec3f, cam: vec3f, nz: texture_2d<f32>, s: sampler) -> ve
   let b0 = textureSample(nz, s, vec2f(P.x * 0.8 - P.z * 0.6, P.x * 0.6 + P.z * 0.8) * 0.0047 + P.y * 0.0031);
   let b1 = textureSample(nz, s, vec2f(P.x * 0.3 + P.z * 0.95, P.z * 0.3 - P.x * 0.95) * 0.0173 + P.y * 0.011);
   let b = b0 * 0.62 + b1 * 0.38;
-  let N = normalize(N1 + vec3f(b.r - 0.5, 0.0, b.g - 0.5) * 1.3);
+  let N = normalize(N1 + vec3f(b.r - 0.5, 0.0, b.g - 0.5) * 1.9);
   let steep = 1.0 - N1.y;
   let forest = mix(vec3f(0.018, 0.050, 0.012), vec3f(0.062, 0.115, 0.026), clamp(a.r * 0.8 + b.b * 0.5 - 0.15, 0.0, 1.0));
   let rock = vec3f(0.115, 0.095, 0.075) * (0.6 + 0.8 * b.r);
   var alb = mix(forest, rock, smoothstep(0.52, 0.74, steep + (a.g - 0.5) * 0.35));
-  let sand = smoothstep(5.5, 2.5, P.y + (b.r - 0.5) * 3.0);
+  let sand = smoothstep(4.5, 2.5, P.y + (b.r - 0.5) * 3.0) * smoothstep(0.50, 0.58, a.b + (b0.g - 0.5) * 0.4) * 0.7;
   alb = mix(alb, vec3f(0.62, 0.55, 0.42), sand);
   let light = SUNCOL * 0.5 * max(dot(N, SUN), 0.0) + SKYAMB * (0.25 + 0.3 * N.y);
   let lit = alb * light;
   // the trade wind has washed the air clean
-  return vec4f(mix(lit, aerial(lit, cam, P), 0.62), 1.0);
+  let far = mix(lit, aerial(lit, cam, P), 0.72);
+  return vec4f(mix(far, vec3f(0.30, 0.47, 0.62), 0.22 * exp(-P.y / 90.0)), 1.0);
 }
 `, [skyLib]);
 
