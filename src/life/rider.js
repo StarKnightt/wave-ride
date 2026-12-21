@@ -39,6 +39,8 @@ export function footprint(w, s, b, turn, wet) {
 export function putBoard(board, b, past, calm = 1) {
   board.pose.value.copy(b.matrix);
   U.board.value.set(b.p.x, b.p.y, b.p.z, calm);
+  U.boardF.value.copy(b.fwd);
+  U.boardS.value.copy(b.side);
   for (let i = 0; i < past.length; i++) past[i].ago = i / 60;
   writeTrack(past);
 }

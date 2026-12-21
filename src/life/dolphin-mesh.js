@@ -21,16 +21,17 @@ const SPINE = [
   [0.480, 0.2100, 0.2470, 0.2270, 0.000, 2.1],
   [0.560, 0.1840, 0.2270, 0.2050, 0.000, 2.0],
   [0.640, 0.1480, 0.1980, 0.1740, 0.000, 2.0],
-  [0.720, 0.1100, 0.1650, 0.1400, 0.000, 1.95],
-  [0.800, 0.0770, 0.1330, 0.1090, 0.001, 1.9],
-  [0.870, 0.0520, 0.1060, 0.0840, 0.002, 1.8],
-  [0.930, 0.0360, 0.0620, 0.0500, 0.003, 1.8],
-  [0.970, 0.0260, 0.0270, 0.0220, 0.004, 1.9],
-  [1.000, 0.0070, 0.0060, 0.0050, 0.004, 2.0],
+  [0.720, 0.1080, 0.1590, 0.1340, 0.000, 1.95],
+  [0.800, 0.0740, 0.1210, 0.0990, 0.001, 1.9],
+  [0.870, 0.0510, 0.0880, 0.0700, 0.002, 1.8],
+  [0.930, 0.0480, 0.0570, 0.0460, 0.003, 1.8],
+  [0.970, 0.0560, 0.0340, 0.0270, 0.004, 1.9],
+  [1.000, 0.0420, 0.0100, 0.0090, 0.004, 2.0],
 ];
 export const LENGTH = 2.5;
 const HEAD = 1.12; // where s = 0 lies on x
-const xOf = (s) => HEAD - s * 2.20;
+// the beak is drawn out a little beyond the even spacing
+const xOf = (s) => HEAD - s * 2.20 + 0.075 * Math.pow(Math.max(0, 1 - s / 0.10), 1.3);
 
 function spine(s) {
   let k = 0;
@@ -74,7 +75,7 @@ export function dolphinGeometry() {
         const u = i / NU, [lead, trail] = span(u);
         for (let j = 0; j <= NV; j++) {
           const v = 0.5 - 0.5 * Math.cos((j / NV) * Math.PI), chord = trail - lead;
-          const t = thick * Math.sqrt(Math.max(0, 1 - Math.pow(u, 3))) * chord * (1.4845 * Math.sqrt(v) - 0.63 * v - 1.758 * v * v + 1.4215 * v * v * v - 0.5075 * v * v * v * v) * 1.6;
+          const t = (1 + 1.3 * Math.exp(-u * 13)) * thick * Math.sqrt(Math.max(0, 1 - Math.pow(u, 3))) * chord * (1.4845 * Math.sqrt(v) - 0.63 * v - 1.758 * v * v + 1.4215 * v * v * v - 0.5075 * v * v * v * v) * 1.6;
           pos.push(...map(u, lead + chord * v, t * side));
           data.push(part, u, v, 0);
         }
@@ -91,16 +92,16 @@ export function dolphinGeometry() {
   }
   const mix = (a, b, t) => a + (b - a) * t;
   // dorsal fin: swept back, hooked at the tip
-  fin(1, (u) => { const sweep = 0.30 * Math.pow(u, 1.55) + 0.02 * u; const c = 0.335 * Math.pow(1 - u, 0.72) + 0.012; return [sweep, sweep + c * (1 - 0.18 * Math.sin(Math.PI * Math.min(1, u * 1.1)))]; },
+  fin(1, (u) => { const foot = Math.exp(-u * 9); const lead = 0.06 + 0.30 * Math.pow(u, 1.25) - 0.12 * foot; const c = 0.30 * Math.pow(1 - u, 0.62) + 0.010; return [lead, lead + c * (1 - 0.24 * Math.sin(Math.PI * Math.min(1, u * 1.05))) + 0.13 * foot]; },
     (u, c, t) => [0.20 - c, 0.200 + u * 0.262, t], 26, 22, 0.105);
   // flippers: from low behind the head, down, out and back
   for (const sd of [1, -1]) {
-    fin(sd > 0 ? 3 : 2, (u) => { const sweep = 0.13 * u + 0.20 * u * u; const c = mix(0.150, 0.135, u) * Math.pow(1 - Math.pow(u, 2.6), 0.6) + 0.006; return [sweep, sweep + c]; },
+    fin(sd > 0 ? 3 : 2, (u) => { const lead = 0.06 * u + 0.30 * u * u - 0.02 * Math.exp(-u * 10); const c = (0.135 + 0.055 * Math.sin(Math.PI * Math.min(1, u * 1.25)) - 0.045 * u) * Math.pow(1 - Math.pow(u, 1.9), 0.75) + 0.004; return [lead, lead + c]; },
       (u, c, t) => { const out = 0.075 + u * 0.330, down = -0.085 - u * 0.240; return [0.500 - c, down + t * 0.8, sd * (out + t * 0.5)]; }, 22, 18, 0.12);
   }
   // flukes: one wing with a notch in the middle
   for (const sd of [1, -1]) {
-    fin(4, (u) => { const sweep = 0.02 * u + 0.225 * Math.pow(u, 1.35); const c = 0.235 * Math.pow(1 - u, 0.78) + 0.006; const notch = 0.060 * Math.exp(-u * 13); return [sweep, sweep + c - notch]; },
+    fin(4, (u) => { const sweep = 0.02 * u + 0.225 * Math.pow(u, 1.35) - 0.11 * Math.exp(-u * 8); const c = 0.235 * Math.pow(1 - u, 0.78) + 0.006 + 0.11 * Math.exp(-u * 8); const notch = 0.060 * Math.exp(-u * 13); return [sweep, sweep + c - notch]; },
       (u, c, t) => [-0.985 - c, 0.004 + t * 0.9 - 0.035 * u * u, sd * u * 0.305], 26, 20, 0.085);
   }
 

@@ -23,7 +23,9 @@ function height(x, z, ang, r) {
   const inland = smoothstep(shore + 40, shore + 1500, r) * (1 - 0.45 * smoothstep(4700, 6200, r));
   const along = smoothstep(0.02, 0.30, ang) * (1 - smoothstep(1.75, 2.2, ang)) * (0.62 + 0.55 * noise2(ang * 3.3 + 0.4, 8.5));
   const plain = smoothstep(shore, shore + 60, r) * 7 * smoothstep(0.0, 0.05, ang) * (1 - smoothstep(2.1, 2.22, ang)) - 6;
-  return plain + h * 610 * Math.pow(inland, 1.35) * along;
+  // tree tops, so that no ridge is a clean line
+  const trees = (15 * noise2(x / 46, z / 46) + 9 * noise2(x / 21 + 5, z / 21)) * smoothstep(0.02, 0.15, inland * along);
+  return plain + h * 610 * Math.pow(inland, 1.35) * along + trees;
 }
 
 const paint = wgslFn(/* wgsl */`
@@ -37,14 +39,14 @@ fn paint(P: vec3f, N0: vec3f, cam: vec3f, nz: texture_2d<f32>, s: sampler) -> ve
   let steep = 1.0 - N1.y;
   let forest = mix(vec3f(0.018, 0.050, 0.012), vec3f(0.062, 0.115, 0.026), clamp(a.r * 0.8 + b.b * 0.5 - 0.15, 0.0, 1.0));
   let rock = vec3f(0.115, 0.095, 0.075) * (0.6 + 0.8 * b.r);
-  var alb = mix(forest, rock, smoothstep(0.52, 0.74, steep + (a.g - 0.5) * 0.35));
+  var alb = mix(forest, rock, smoothstep(0.42, 0.64, steep + (a.g - 0.5) * 0.35));
   let sand = smoothstep(4.5, 2.5, P.y + (b.r - 0.5) * 3.0) * smoothstep(0.50, 0.58, a.b + (b0.g - 0.5) * 0.4) * 0.7;
   alb = mix(alb, vec3f(0.62, 0.55, 0.42), sand);
   let light = SUNCOL * 1.05 * smoothstep(0.05, 1.0, dot(N, SUN)) + SKYAMB * (0.16 + 0.24 * N.y);
   let lit = alb * light;
   // the trade wind has washed the air clean
-  let far = mix(lit, aerial(lit, cam, P), 0.55);
-  return vec4f(mix(far, vec3f(0.30, 0.47, 0.62), 0.18 * exp(-P.y / 90.0)), 1.0);
+  let far = mix(lit, aerial(lit, cam, P), 0.92);
+  return vec4f(mix(far, vec3f(0.30, 0.47, 0.62), 0.34 * exp(-P.y / 170.0)), 1.0);
 }
 `, [skyLib]);
 

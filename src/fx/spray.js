@@ -77,7 +77,7 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
     P = vec3f(xr, -0.7, e.x + 0.2 + r2.x * 0.9);
     let burst = bunch((xr + RUN.x * born) * 0.55 + 3.0, born);
     let strong = smoothstep(-8.0, -14.0, x0) * (0.62 + 0.68 * burst);
-    vel = vec3f((r3.x - 0.5) * 4.0 + 1.5, 1.8 + strong * (2.5 + 13.5 * r3.y * r3.y), RUN.y * 0.72 + (r2.y - 0.25) * 6.0);
+    vel = vec3f((r3.x - 0.5) * 4.0 + 1.5, 1.8 + strong * (2.5 + 10.0 * r3.y * r3.y), RUN.y * 0.72 + (r2.y - 0.25) * 6.0);
     size = mix(0.3, 2.0, sqrt(u)) * (0.45 + 0.9 * r4.x) * (0.55 + 0.45 * strong);
     pic = floor(r4.y * 3.99);
     drag = 0.55;
@@ -104,7 +104,7 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
     let xr = unphase(x0, born);
     let e = lipAt(lip, x0);
     P = vec3f(xr, mix(e.y, e.w, r1.y) * 0.95, mix(e.x, e.z, r1.y));
-    vel = vec3f((r3.x - 0.5) * 3.0 + 3.0, (3.0 + 12.5 * r3.y * r3.y * (0.40 + 0.60 * bunch((xr + RUN.x * born) * 0.4 + 9.0, born))) * exp((x0 + 16.0) / 45.0), 2.5 + (r2.y - 0.5) * 5.0);
+    vel = vec3f((r3.x - 0.5) * 3.0 + 3.0, (3.0 + 7.5 * r3.y * r3.y * (0.40 + 0.60 * bunch((xr + RUN.x * born) * 0.4 + 9.0, born))) * exp((x0 + 16.0) / 45.0), 2.5 + (r2.y - 0.5) * 5.0);
     size = mix(1.2, 5.0, sqrt(u)) * (0.6 + 0.8 * r4.x);
     pic = floor(r4.y * 3.99);
     drag = 0.9;
@@ -126,7 +126,7 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
     let x0 = select(mix(26.0, -34.0, r1.x), mix(44.0, -52.0, r1.x), wide);
     let xr = x0;
     let e = lipAt(lip, phaseT(xr, born));
-    let gust = 0.08 + 0.92 * smoothstep(0.3, 0.7, 0.5 + 0.5 * sin((xr + RUN.x * born) * 0.31) * sin((xr + RUN.x * born) * 0.117 + 1.3));
+    let gust = 0.30 + 0.70 * smoothstep(0.3, 0.7, 0.5 + 0.5 * sin((xr + RUN.x * born) * 0.31) * sin((xr + RUN.x * born) * 0.117 + 1.3));
     let on = select(smoothstep(26.0, 8.0, x0), 1.5 * smoothstep(13.0, 5.0, phaseT(xr, born)), wide);
     P = vec3f(xr, e.w + 0.05, e.z + (r1.y - 0.3) * 1.6);
     vel = vec3f(1.0 + (r3.x - 0.5) * 2.0, 1.8 + 3.2 * r3.y * gust, 1.0 + (r2.y - 0.5) * 2.0);
@@ -135,7 +135,7 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
     if (pic > 3.5) { size = mix(0.10, 0.45, u) * (0.6 + 0.8 * r4.y); } else if (wide) { size *= 1.7; }
     drag = 1.3;
     g = 3.4;
-    alpha = 0.26 * gust * on * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.3, 1.0, u));
+    alpha = 0.13 * gust * on * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.3, 1.0, u));
   } else if (kind == 4.0) {
     // the breath of the barrel, blown out through its mouth
     let a = r1.x * 6.2831853;
@@ -174,11 +174,11 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
     let uu = clamp(tt / life, 0.0, 1.0);
     let big = select(0.75, 1.15, part > 0.34);
     let a = r1.y * 6.2831853;
-    let body = vec3f(L.x + 2.0 * at, max(-0.55 + L.w * at - 4.9 * at * at, 0.02), L.y - 1.2 * at);
+    let body = vec3f(L.x - 6.0 * at, max(-0.55 + L.w * at - 4.9 * at * at, 0.02), L.y + 4.2 * at);
     P = body + vec3f(cos(a) * 0.5, 0.0, sin(a) * 0.22);
-    vel = vec3f(RUN.x * 0.62 + 2.0 + cos(a) * 1.7 * big, (1.0 + 4.6 * r3.y * r3.y) * big, RUN.y * 0.62 - 1.0 + sin(a) * 1.7 * big);
-    if (part > 0.74) { P = body + vec3f((r1.y - 0.6) * 1.6, -0.15, (r3.x - 0.5) * 0.3); vel = vec3f(RUN.x + 0.5, L.w - 9.8 * at + 0.4 * r3.y, RUN.y - 1.2) + vec3f(r3.x - 0.5, 0.0, r2.x - 0.5) * 1.2; }
-    size = (0.10 + 0.34 * r4.x) * (0.6 + 0.9 * uu);
+    vel = vec3f(RUN.x * 0.35 + cos(a) * 1.5 * big, (0.8 + 4.4 * r3.y * r3.y) * big, RUN.y * 0.6 + sin(a) * 1.5 * big);
+    if (part > 0.74) { P = body + vec3f((r1.y - 0.7) * 0.9, -0.15, (r1.y - 0.7) * 1.4); vel = vec3f(RUN.x - 5.6, L.w - 9.8 * at + 0.4 * r3.y, RUN.y + 3.7) + vec3f(r3.x - 0.5, 0.0, r2.x - 0.5) * 1.2; }
+    size = (0.06 + 0.26 * r4.x * r4.x) * (0.6 + 0.9 * uu);
     pic = select(4.0 + floor(r4.x * 3.99), floor(r4.x * 3.99), r2.y > 0.72);
     if (pic < 3.5) { size *= 1.7; }
     if (part > 0.74) { size *= 0.45; pic = 4.0 + floor(r4.x * 3.99); }
@@ -227,6 +227,13 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
     let sp = length(flat);
     if (sp > 0.01) { up = flat / sp; right = cross(up, V); }
     sy = size * (1.0 + min(sp * 0.03, 0.9));
+  } else if (kind == 3.0) {
+    // blown spindrift is drawn out along the wind
+    let flat = now - V * dot(now, V) + vec3f(0.0, 0.02, 0.0);
+    up = normalize(flat);
+    right = cross(up, V);
+    sy = size * 2.3;
+    sx = size * 0.85;
   } else {
     let a = r4.y * 6.2831853 + (r3.x - 0.5) * t * 1.6;
     let rr = right * cos(a) + up * sin(a);
@@ -283,7 +290,7 @@ fn sprayFrag(P: vec3f, cam: vec3f, light: vec4f, uv: vec4f, atlas: texture_2d<f3
 `, [fieldLib]);
 
 /** [kind, how many] */
-const KINDS = [[2, 1900], [3, 3000], [1, 4200], [5, 1800], [0, 3400], [6, 3600], [7, 900], [4, 900]];
+const KINDS = [[2, 1900], [3, 3000], [1, 4200], [5, 1800], [0, 3400], [6, 3600], [7, 2400], [4, 900]];
 
 export class Spray {
   constructor({ lip, field, atlas }) {
@@ -309,8 +316,14 @@ export class Spray {
       mat.blendDst = THREE.OneMinusSrcAlphaFactor;
       const mesh = new THREE.Mesh(g, mat);
       mesh.frustumCulled = false;
+      mesh.userData.kind = kind;
       mesh.renderOrder = 20 + order;
       this.group.add(mesh);
     });
+  }
+
+  /** leaves out what cannot be seen now: splashes without a leap, rail spray without a board, the barrel's breath from outside */
+  update({ leaps, board, open }) {
+    for (const m of this.group.children) { const k = m.userData.kind; m.visible = k === 7 ? leaps : k === 6 ? board : k === 5 || k === 4 ? !open : true; }
   }
 }

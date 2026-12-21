@@ -76,14 +76,51 @@ Frame times only count when no game is running on this PC: check `nvidia-smi` fi
 | 9 | the wave holds one pose | bursts vary; the shape itself still open |
 | 10 | clay clouds, plain island | fewer, frayed clouds; island still plain |
 
-Fixes after round 2 have not been judged by a critic yet.
+### Round 3 (the film): "a good game trailer", 11 major, 3 minor
+
+| # | Worst first | What was done |
+| --- | --- | --- |
+| 1 | MAJOR water on the lens is a ripple filter | uneven tongues of water, soft blur |
+| 2 | MAJOR dolphin's tail and rear | new tail stock, flukes grow out of it |
+| 3 | MAJOR dolphin's head | deeper forehead, jaw line, eye patch |
+| 4 | MAJOR lip edge like torn paper | thick, round, full of air at the edge |
+| 5 | MAJOR drone looks like a 3D model | uneven crest, the lip throws and a section breaks ahead during the shot, more spray |
+| 6 | MAJOR next wave a glass slab | uneven height, foam at its foot, crest feathers |
+| 7 | MAJOR jumping dolphins pasted in | spread out in time, with splashes |
+| 8 | MAJOR board cut off and floating | reframed, water round the rails |
+| 9 | MAJOR mist with hard edges in the squeeze | fades near the camera |
+| 10 | MAJOR carve spray is cotton balls | smaller drops, thrown sheets |
+| 11 | MAJOR lens drops are grey discs | they bend the picture |
+| 12-14 | tube shots alike, white squiggles, flat island | camera heights differ, squiggles thinned, island shaded |
+
+### Round 4 (the film, the last one allowed): "a good console game or game trailer", 8 major, 6 minor
+
+| # | Worst first | What was done |
+| --- | --- | --- |
+| 1 | MAJOR main dolphin toy-like | deeper in the wall as a lit silhouette (as WAVE-GO says), new beak, fins and flippers, darker skin |
+| 2 | MAJOR no sun in the key moment | sun patch and shafts behind them, light on the back only |
+| 3 | MAJOR wall airbrushed, hairy | glassy and rough patches |
+| 4 | MAJOR next wave like gelatin | less light net, broken crest, holes in the lip closed |
+| 5 | MAJOR distant spray cotton balls | drawn out along the wind; still puffy in places |
+| 6 | MAJOR jumping dolphins pasted in | side on, more drops; still dark and stiff |
+| 7 | MAJOR board does not touch the water | foam and shade where it meets the wall |
+| 8 | MAJOR island a green game hill | haze, trees, rock |
+| 9 | same tube framing | lower camera in the squeeze |
+| 10 | last shot starts slowly | the wave is taller from the start |
+| 11 | lens drops game-like | fewer, bigger, softer |
+| 12 | dark block in the exit | it was water on the lens: weaker and shorter |
+| 13 | drone wave too clean, chalk-line wake | not fixed |
+| 14 | exit drops like snow, wall foam flickers | not fixed |
+
+**Round 4 was not clean, and no critic has seen the fixes made after it.**
 
 ## Where it stands
 
-WAVE-GO.txt received (22 December, notes in it). Built since: the wave bends over time (`src/wave/warp.js`), dolphins inside the wall
-(`src/life/`), the board with its wake and spray, the film (`src/film/film.js`, 50 s, a pure function of time), the lens (`src/post/post.js`).
-Look at any moment: `node tools/film.mjs --name x --t 0.6,20,36 --size 1920x1080`.
+Everything in PROMPT.md up to the render gate is built. WAVE-GO.txt was received on 22 December and its notes were worked through.
+README, Pages workflow and RENDER-READY.md are written. All commits are local, nothing is pushed.
 
-**Next step, in this order:** the ride and the wipeout (`src/ride/`), sound (`src/audio/`), page with star-toast and ?hud=0, README and
-.github/workflows/pages.yml, record tool, critic rounds 3 and 4 (a separate agent, with strips of 6-8 frames per shot), world-check,
-frame times, RENDER-READY.md, then wait for GO.txt. Never push.
+Last checks (22 December): film 6.9 to 14.9 ms per frame at 1920x1080, ride 10.0 ms average, world-check has no must-fix,
+sound -14.9 LUFS, short recorder tests fine.
+
+**Next step:** wait for GO.txt. When it is there: `node tools/record.mjs` (about 40 minutes, carries on after a break), check the file
+in media/, write DONE.md, commit, stop. Never push.

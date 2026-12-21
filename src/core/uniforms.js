@@ -11,6 +11,9 @@ export const U = {
   warp: uniform(new THREE.Matrix4()),
   /** where the board lies (xyz) and how much it calms the chop round it (w) */
   board: uniform(new THREE.Vector4(0, -50, 0, 0)),
+  /** and which way its nose and its right rail point */
+  boardF: uniform(new THREE.Vector3(1, 0, 0)),
+  boardS: uniform(new THREE.Vector3(0, 0, 1)),
   /** dolphins: how many, how far off; and the camera that draws them */
   pod: uniform(new THREE.Vector4()),
   podA: uniform(new THREE.Matrix4()),

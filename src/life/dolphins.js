@@ -78,11 +78,11 @@ fn hide(p: vec3f, part: vec4f, nz: texture_2d<f32>, s: sampler) -> vec2f {
     // the edge of the cape dips under the fin and climbs again toward the tail
     let cape = 0.055 - 0.075 * exp(-pow((p.x - 0.02) / 0.33, 2.0)) + 0.05 * smoothstep(-0.3, -1.0, p.x) + (mott - 0.5) * 0.10;
     let belly = -0.075 - 0.03 * smoothstep(0.4, 0.9, p.x) - 0.10 * smoothstep(-0.1, -0.8, p.x) + (mott - 0.5) * 0.07;
-    a = mix(0.66, 0.26, smoothstep(belly - 0.045, belly + 0.05, y));
-    a = mix(a, 0.085, smoothstep(cape - 0.05, cape + 0.055, y));
+    a = mix(0.62, 0.23, smoothstep(belly - 0.06, belly + 0.07, y));
+    a = mix(a, 0.085, smoothstep(cape - 0.08, cape + 0.09, y));
     // the blaze, swept up from the flank toward the fin
     let blaze = exp(-pow((y - 0.045 - (p.x + 0.55) * -0.10) / 0.035, 2.0)) * smoothstep(-0.95, -0.55, p.x) * smoothstep(0.12, -0.25, p.x);
-    a = mix(a, 0.34, blaze * 0.55);
+    a = mix(a, 0.27, blaze * 0.45);
     // beak: dark above, pale chin
     a = mix(a, mix(0.36, 0.09, smoothstep(-0.066, -0.046, p.y)), 1.0 - smoothstep(0.066, 0.094, sx));
     a *= 1.0 - 0.72 * part.w;
@@ -100,8 +100,9 @@ fn hide(p: vec3f, part: vec4f, nz: texture_2d<f32>, s: sampler) -> vec2f {
     let sc = textureSampleLevel(nz, s, vec2f(p.x * 0.35 + p.y * 2.3, p.y * 0.9 - p.x * 0.12) + 0.2, 0.0).g;
     a += 0.05 * smoothstep(0.86, 0.95, sc) * smoothstep(-0.05, 0.05, p.y);
   } else {
-    a = mix(0.105, 0.065, smoothstep(0.55, 1.0, part.y));
-    if (k == 1) { a = mix(0.14, 0.075, smoothstep(0.0, 0.5, part.y)) ; }
+    // the colour of the skin they grow out of runs a little way into them
+    a = mix(select(0.20, 0.13, k == 4), 0.075, smoothstep(0.0, 0.42, part.y));
+    if (k == 1) { a = mix(0.095, 0.075, smoothstep(0.0, 0.4, part.y)); }
   }
   return vec2f(a * (0.90 + 0.22 * fine), select(0.0, 1.0, k == 0));
 }
@@ -121,11 +122,11 @@ fn bufferFrag(W: vec3f, N0: vec3f, p: vec4f, part: vec4f, cam: vec3f, warp: mat4
   let c2 = textureSampleLevel(cau, s, q * 0.17 - vec2f(time * 0.04, -time * 0.05) + 0.4, 0.5).r;
   let nets = 0.30 + 1.7 * min(c1, c2) + 0.6 * c1 * c2;
   let thin = select(0.55 * max(-ndl, 0.0) * smoothstep(0.0, 0.7, part.y), 0.0, part.x < 0.5);
-  let edge = pow(1.0 - abs(dot(N, V)), 2.4) * select(0.16, 1.0, part.x < 0.5);
+  let edge = pow(1.0 - abs(dot(N, V)), 2.4) * select(0.05, 1.0, part.x < 0.5) * smoothstep(-0.98, -0.6, p.x);
   let toward = pow(max(dot(-V, SUN), 0.0), 2.0);
-  let sun = a.x * (smoothstep(-0.12, 1.0, ndl) * 1.45 * nets + thin * 0.40) + edge * (0.30 + 2.2 * toward) * smoothstep(-0.45, 0.4, ndl);
+  let sun = a.x * (smoothstep(-0.12, 1.0, ndl) * 2.1 * nets + thin * 0.40) + edge * (0.16 + 1.9 * toward) * smoothstep(-0.45, 0.4, ndl) * smoothstep(-0.15, 0.65, N.y);
   // light from all round in clear water: strong from above, and the glow off the bright wall behind
-  let amb = a.x * (1.45 + 0.30 * N.y) + 0.05 * edge;
+  let amb = a.x * (0.98 + 0.40 * N.y) + 0.02 * edge;
   return vec4f(sun, amb, round(p.w) + 1.0, 1.0);
 }
 `, [fieldLib, skinLib]);

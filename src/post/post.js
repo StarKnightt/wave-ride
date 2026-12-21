@@ -58,7 +58,7 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
     let q0 = raw * asp;
     for (var k = 0; k < 3; k++) {
       let fk = f32(k);
-      let size = 5.5 + 5.0 * fk;
+      let size = 3.0 + 1.7 * fk;
       let q = q0 * size + vec2f(fk * 7.3, fk * 3.1);
       let id = floor(q);
       let h1 = lhash(id + fk * 17.0);
@@ -68,14 +68,14 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
       let age = fract(time / life + h1.y);
       let h2 = lhash(id * 1.37 + turn * 3.1 + fk);
       let h3 = lhash(id * 2.11 + turn * 1.7 + fk + 9.0);
-      if (h2.x > lens.x * (0.30 - 0.05 * fk)) { continue; }
-      let slide = age * age * (0.10 + 0.35 * h3.y);
-      let at = 0.32 + 0.36 * vec2f(h3.x, h2.y) + vec2f(0.03 * sin(age * 9.0 + h2.x * 6.0), slide);
+      if (h2.x > lens.x * (0.34 - 0.05 * fk) - 0.03) { continue; }
+      let slide = age * age * 0.16 * h3.y;
+      let at = 0.34 + 0.20 * vec2f(h3.x, h2.y) + vec2f(0.03 * sin(age * 9.0 + h2.x * 6.0), slide);
       var d = fract(q) - at;
       // the middle of the glass is kept clear, and so is the place where the board shows
       let mid = ((id + at - vec2f(fk * 7.3, fk * 3.1)) / size - 0.5 * asp);
       if (length(mid * vec2f(0.9, 1.0)) < 0.33 || (abs(mid.x) < 0.30 && mid.y > 0.0)) { continue; }
-      let radius = (0.09 + 0.20 * h1.y * h2.y) * smoothstep(0.0, 0.03, age) * (1.0 - smoothstep(0.80, 1.0, age));
+      let radius = (0.10 + 0.17 * h1.y) * smoothstep(0.0, 0.03, age) * (1.0 - smoothstep(0.80, 1.0, age));
       // not a circle: pulled down by its weight, uneven at the edge
       let ang = atan2(d.y, d.x);
       let shape = 1.0 + 0.15 * sin(ang * 2.0 + h2.y * 6.0) + 0.10 * sin(ang * 3.0 + h3.x * 6.0) + 0.05 * sin(ang * 5.0 + h1.x * 6.0);
@@ -83,13 +83,13 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
       let l = length(d) / max(radius * shape, 1e-3);
       if (l < 1.0) {
         // too near to be sharp: a soft-edged lens that shows a small upside-down picture of everything
-        let on = 1.0 - smoothstep(0.62, 1.0, l);
+        let on = 1.0 - smoothstep(0.25, 1.0, l);
         let dome = sqrt(max(1.0 - l * l, 0.0));
-        uv += (-d / size * (2.6 + 1.0 * h3.x) / asp * (0.35 + 0.65 * (1.0 - dome))) * on;
-        veil = max(veil, on * 0.6);
+        uv += (-d / size * (0.9 + 0.5 * h3.x) / asp * (0.35 + 0.65 * (1.0 - dome))) * on;
+        veil = max(veil, min(on * 1.6, 1.0));
         // a spark of the sun in its upper edge
-        rim += 1.6 * exp(-dot(d - vec2f(-0.25, -0.45) * radius, d - vec2f(-0.25, -0.45) * radius) / (radius * radius * 0.018));
-        rim += (smoothstep(0.30, 0.75, l) * (1.0 - smoothstep(0.75, 1.0, l))) * (0.34 * d.y / max(radius, 1e-3) - 0.10);
+        rim += 0.35 * exp(-dot(d - vec2f(-0.25, -0.45) * radius, d - vec2f(-0.25, -0.45) * radius) / (radius * radius * 0.07));
+        rim += (smoothstep(0.30, 0.75, l) * (1.0 - smoothstep(0.75, 1.0, l))) * (0.13 * d.y / max(radius, 1e-3) - 0.03);
       }
     }
   }
@@ -180,7 +180,7 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
 }
 // thickness of water sliding down glass
 fn tongues(q: vec2f) -> f32 {
-  let w = q + vec2f(0.16 * (soft2(q * vec2f(1.1, 2.3) + 5.0) - 0.5), 0.0);
+  let w = q + vec2f(0.42 * (soft2(q * vec2f(1.1, 1.9) + 5.0) - 0.5) + 0.14 * (soft2(q * vec2f(3.0, 5.3) + 9.0) - 0.5), 0.0);
   // each layer lies at its own angle, so no grid can show
   let a = vec2f(w.x * 0.95 + w.y * 0.10, w.y * 0.55 - w.x * 0.31);
   let b = vec2f(w.x * 0.80 - w.y * 0.22, w.y * 0.60 + w.x * 0.60);

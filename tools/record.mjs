@@ -2,7 +2,7 @@
 //   node tools/record.mjs                        the whole film -> media/wave-ride-film-x.mp4
 //   node tools/record.mjs --from 10 --to 13      a short test -> .record/test.mp4
 //   node tools/record.mjs --stills 0.45,11.2     stills through the same pipeline -> .record/still-*.png
-//   options: --samples 4  --scale 2  --nobuild  --fresh
+//   options: --samples 8  --scale 1.5  --nobuild  --fresh
 // Frames are drawn at --scale times 1920x1080. ffmpeg shrinks them with lanczos and then sharpens: the page's own
 // sharpening works one drawn pixel wide, which is too fine to survive the shrink.
 // The film is encoded in 10 s segments under .record/. Finished segments are kept, so if the run is cut off,
@@ -23,8 +23,8 @@ const opt = (name, def) => {
   return v === undefined || v.startsWith('--') ? true : v;
 };
 const W = 1920, H = 1080, FPS = 60, SEGMENT = 600;
-const samples = Number(opt('samples', 4));
-const scale = Number(opt('scale', 2));
+const samples = Number(opt('samples', 8));
+const scale = Number(opt('scale', 1.5));
 const RW = W * scale, RH = H * scale; // the size frames come out of the page
 const shrink = `scale=${W}:${H}:flags=lanczos+accurate_rnd+full_chroma_int+full_chroma_inp:out_color_matrix=bt709:out_range=tv`;
 const sharpen = 'unsharp=3:3:0.9:3:3:0'; // brightness only, so edges get crisper without colour fringes
