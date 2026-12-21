@@ -6,9 +6,11 @@ import { wgslFn, texture, texture3D, sampler, attribute, instanceIndex, float, v
 import { config } from '../config.js';
 import { U } from '../core/uniforms.js';
 import { fieldLib } from '../wave/water.js';
+import { trackTexture } from '../wave/track.js';
 
 const flight = wgslFn(/* wgsl */`
-fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f, lip: texture_2d<f32>, field: texture_3d<f32>, sf: sampler, spit: f32) -> mat4x4f {
+fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f, lip: texture_2d<f32>, field: texture_3d<f32>, sf: sampler, spit: f32, warp: mat4x4f, trackT: texture_2d<f32>) -> mat4x4f {
+  WARP = warp;
   let r0 = fhash(vec2f(idx, kind * 7.0 + 1.0));
   let r4 = fhash(vec2f(idx, kind * 7.0 + 5.0));
   // life, and which life this is
@@ -19,6 +21,7 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
   if (kind == 3.0) { life = 0.8 + 1.1 * r0.x; }
   if (kind == 4.0) { life = 0.9 + 0.8 * r0.x; }
   if (kind == 5.0) { life = 0.35 + 0.5 * r0.x; }
+  if (kind == 6.0) { life = 0.35 + 0.75 * r0.x; }
   let clock = time / life + r0.y * 61.0;
   let n = floor(clock);
   let u = clock - n;
@@ -26,6 +29,7 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
   let r1 = fhash(vec2f(idx + n * 13.7, kind * 7.0 + 2.0));
   let r2 = fhash(vec2f(idx + n * 5.3, kind * 7.0 + 3.0));
   let r3 = fhash(vec2f(idx + n * 9.1, kind * 7.0 + 4.0));
+  let born = time - t;
   var P = vec3f(0.0);
   var vel = vec3f(0.0);
   var size = 0.1;
@@ -36,46 +40,74 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
   if (kind == 0.0) {
     // drops torn from the edge of the falling lip
     let x0 = mix(3.0, -10.0, r1.x);
+    let xr = unphase(x0, born);
     let e = lipAt(lip, x0);
     let age = clamp((3.0 - x0) / 13.0, 0.0, 1.0);
-    P = vec3f(x0, e.y, e.x) + vec3f(0.0, (r2.x - 0.4) * 0.5, (r2.y - 0.6) * 0.5);
+    P = vec3f(xr, e.y, e.x) + vec3f(0.0, (r2.x - 0.4) * 0.5, (r2.y - 0.6) * 0.5);
     vel = vec3f((r3.x - 0.5) * 2.0, 1.2 - 8.5 * age + (r3.y - 0.4) * 3.4, RUN.y + 5.0 + (r2.x - 0.5) * 3.0);
     size = 0.08 + 0.55 * r4.x * r4.x * r4.x;
     pic = 4.0 + floor(r4.y * 3.99);
     // and the mist that goes with them
     if (r2.x > 0.80) { pic = floor(r4.y * 3.99); size = (0.25 + 0.55 * r4.x) * (0.4 + age) * (0.6 + u); }
-    alpha = 0.95 * smoothstep(0.0, 0.12, u) * (1.0 - smoothstep(0.6, 1.0, u)) * smoothstep(0.0, 0.25, age + 0.1) * mix(0.30, 1.0, bunch(x0 + RUN.x * (time - t), time - t));
+    alpha = 0.95 * smoothstep(0.0, 0.12, u) * (1.0 - smoothstep(0.6, 1.0, u)) * smoothstep(0.0, 0.25, age + 0.1) * mix(0.30, 1.0, bunch(xr + RUN.x * born, born));
     if (r2.x > 0.80) { alpha *= 0.46; }
   } else if (kind == 1.0) {
     // the burst where it lands
     let x0 = -9.0 - 30.0 * r1.x * r1.x;
+    let xr = unphase(x0, born);
     let e = lipAt(lip, x0);
-    P = vec3f(x0, -0.7, e.x + 0.2 + r2.x * 0.9);
-    let burst = bunch((x0 + RUN.x * (time - t)) * 0.55 + 3.0, time - t);
+    P = vec3f(xr, -0.7, e.x + 0.2 + r2.x * 0.9);
+    let burst = bunch((xr + RUN.x * born) * 0.55 + 3.0, born);
     let strong = smoothstep(-8.0, -14.0, x0) * (0.62 + 0.68 * burst);
     vel = vec3f((r3.x - 0.5) * 4.0 + 1.5, 1.8 + strong * (2.5 + 13.5 * r3.y * r3.y), RUN.y * 0.72 + (r2.y - 0.25) * 6.0);
     size = mix(0.3, 2.0, sqrt(u)) * (0.45 + 0.9 * r4.x) * (0.55 + 0.45 * strong);
-    pic = floor(r4.y * 5.99);
+    pic = floor(r4.y * 3.99);
     drag = 0.55;
-    alpha = 0.60 * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.45, 1.0, u));
+    alpha = 0.46 * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.45, 1.0, u));
+    if (r2.x > 0.50) {
+      // hard drops, thrown further than the mist
+      pic = 4.0 + floor(r4.y * 3.99);
+      size = (0.35 + 0.75 * r4.x) * (0.6 + 0.8 * u);
+      vel *= vec3f(1.3, 1.18, 1.2);
+      drag = 0.12;
+      alpha = 0.95 * smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.55, 1.0, u));
+    } else if (r2.x > 0.42) {
+      // a sheet of water torn off in one piece
+      pic = 8.0 + floor(r4.y * 3.99);
+      size = mix(0.5, 2.0, sqrt(u)) * (0.5 + 0.8 * r4.x) * (0.6 + 0.6 * strong);
+      vel *= vec3f(0.8, 0.85, 1.0);
+      drag = 0.2;
+      alpha = 0.92 * smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.35, 0.8, u));
+    }
   } else if (kind == 2.0) {
     // the cloud that hangs over the white water
     let x0 = -12.0 - 62.0 * pow(r1.x, 1.25);
+    let xr = unphase(x0, born);
     let e = lipAt(lip, x0);
-    P = vec3f(x0, mix(e.y, e.w, r1.y) * 0.95, mix(e.x, e.z, r1.y));
-    vel = vec3f((r3.x - 0.5) * 3.0 + 3.0, (3.0 + 12.5 * r3.y * r3.y * (0.40 + 0.60 * bunch((x0 + RUN.x * (time - t)) * 0.4 + 9.0, time - t))) * exp((x0 + 16.0) / 45.0), 2.5 + (r2.y - 0.5) * 5.0);
+    P = vec3f(xr, mix(e.y, e.w, r1.y) * 0.95, mix(e.x, e.z, r1.y));
+    vel = vec3f((r3.x - 0.5) * 3.0 + 3.0, (3.0 + 12.5 * r3.y * r3.y * (0.40 + 0.60 * bunch((xr + RUN.x * born) * 0.4 + 9.0, born))) * exp((x0 + 16.0) / 45.0), 2.5 + (r2.y - 0.5) * 5.0);
     size = mix(1.2, 5.0, sqrt(u)) * (0.6 + 0.8 * r4.x);
     pic = floor(r4.y * 3.99);
     drag = 0.9;
     g = 2.4;
     alpha = 0.40 * smoothstep(0.0, 0.15, u) * (1.0 - smoothstep(0.35, 1.0, u));
+    if (r2.x > 0.62) {
+      let sheet = r2.x > 0.86;
+      pic = select(4.0, 8.0, sheet) + floor(r4.y * 3.99);
+      size = select((0.7 + 1.0 * r4.x) * (0.7 + 0.6 * u), mix(0.8, 2.8, sqrt(u)) * (0.5 + 0.8 * r4.x), sheet);
+      drag = 0.25;
+      g = 8.0;
+      vel.y *= 0.62;
+      alpha = 0.90 * smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.30, 0.62, u));
+    }
   } else if (kind == 3.0) {
     // the trade wind takes the top off the crest and carries it back out to sea
     let x0 = mix(26.0, -34.0, r1.x);
-    let e = lipAt(lip, x0);
-    let gust = 0.08 + 0.92 * smoothstep(0.3, 0.7, 0.5 + 0.5 * sin((x0 + RUN.x * (time - t)) * 0.31) * sin((x0 + RUN.x * (time - t)) * 0.117 + 1.3));
+    let xr = x0;
+    let e = lipAt(lip, phaseT(xr, born));
+    let gust = 0.08 + 0.92 * smoothstep(0.3, 0.7, 0.5 + 0.5 * sin((xr + RUN.x * born) * 0.31) * sin((xr + RUN.x * born) * 0.117 + 1.3));
     let on = smoothstep(26.0, 8.0, x0);
-    P = vec3f(x0, e.w + 0.05, e.z + (r1.y - 0.3) * 1.6);
+    P = vec3f(xr, e.w + 0.05, e.z + (r1.y - 0.3) * 1.6);
     vel = vec3f(1.0 + (r3.x - 0.5) * 2.0, 1.8 + 3.2 * r3.y * gust, 1.0 + (r2.y - 0.5) * 2.0);
     size = mix(0.22, 1.9, u) * (0.6 + 0.8 * r4.x);
     pic = select(floor(r4.y * 3.99), 5.0, r4.x < 0.2);
@@ -86,7 +118,7 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
     // the breath of the barrel, blown out through its mouth
     let a = r1.x * 6.2831853;
     let rad = sqrt(r1.y) * 2.0;
-    P = vec3f(-25.0 + r2.x * 6.0, 2.0 + sin(a) * rad * 0.8, 4.2 + cos(a) * rad);
+    P = vec3f(unphase(-25.0 + r2.x * 6.0, born), 2.0 + sin(a) * rad * 0.8, 4.2 + cos(a) * rad);
     vel = vec3f(RUN.x + 13.0 + 11.0 * r3.x, (r3.y - 0.45) * 2.0, RUN.y + (r2.y - 0.5) * 2.2);
     size = mix(0.25, 1.5, u) * (0.5 + 0.9 * r4.x);
     pic = select(floor(r4.y * 3.99), 4.0 + floor(r4.y * 1.99), r4.x > 0.55);
@@ -94,11 +126,24 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
     g = 1.6;
     alpha = clamp(spit, 0.0, 1.0) * 0.5 * smoothstep(0.0, 0.1, u) * (1.0 - smoothstep(0.55, 1.0, u)) * step(r4.x * 0.999, 0.12 + spit);
     alpha *= mix(1.0 - smoothstep(9.0, 15.0, u * life * 12.0), 1.0, smoothstep(0.2, 0.6, spit));
+  } else if (kind == 6.0) {
+    // water cut up by the rail of the board
+    let i = clamp(i32(t * 60.0), 0, 158);
+    let at = textureLoad(trackT, vec2i(i, 1), 0);
+    let th = textureLoad(trackT, vec2i(i, 2), 0).xyz;
+    let hard = r3.y * r3.y;
+    P = at.xyz + vec3f(mix((r1.x - 0.7) * 0.9, r1.x * 1.7 - 0.3, smoothstep(0.35, 0.9, at.w)), 0.02, (r1.y - 0.5) * 0.22);
+    vel = vec3f(RUN.x, 0.0, RUN.y) * (0.75 + 0.33 * r2.x * smoothstep(0.3, 0.9, at.w)) + th * (0.8 + 5.2 * hard) + vec3f((r3.x - 0.5) * 1.4, 0.3 + 1.2 * r2.y, (r2.x - 0.5) * 1.2);
+    size = (0.05 + 0.20 * r4.x) * (0.7 + 1.1 * u);
+    pic = select(4.0 + floor(r4.y * 3.99), select(floor(r4.y * 3.99), 8.0 + floor(r4.y * 3.99), r4.x > 0.93), r4.x > 0.80);
+    if (pic > 7.5) { size *= 1.7; }
+    alpha = clamp(at.w * 1.3 - r2.y * 0.6, 0.0, 1.0) * 0.9 * smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.5, 1.0, u));
   } else {
     // small splashes along the foot of the falling sheet, seen from inside
     let x0 = mix(-9.0, -26.0, r1.x);
+    let xr = unphase(x0, born);
     let e = lipAt(lip, x0);
-    P = vec3f(x0, -0.85, e.x - 0.35 - r2.x * 0.5);
+    P = vec3f(xr, -0.85, e.x - 0.35 - r2.x * 0.5);
     vel = vec3f((r3.x - 0.5) * 3.0 + 2.0, 1.4 + 3.2 * r3.y, RUN.y - 0.5 - 2.6 * r2.y);
     size = 0.10 + 0.42 * r4.x * sqrt(u);
     pic = select(4.0 + floor(r4.y * 3.99), floor(r4.y * 3.99), r4.x > 0.7);
@@ -121,7 +166,14 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
   // drops smear along their path, clouds only turn slowly
   var sx = size;
   var sy = size;
-  if (pic > 3.5) {
+  if (pic > 7.5) {
+    // a sheet keeps standing the way it was thrown, over the ground
+    let thrown = vel - vec3f(RUN.x * 0.3, 0.0, 0.0);
+    let flat = thrown - V * dot(thrown, V);
+    let sp = length(flat);
+    if (sp > 0.01) { up = flat / sp; right = cross(up, V); }
+    sy = size * 1.15;
+  } else if (pic > 3.5) {
     let flat = now - V * dot(now, V);
     let sp = length(flat);
     if (sp > 0.01) { up = flat / sp; right = cross(up, V); }
@@ -139,7 +191,7 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
   let mu = dot(-V, SUN);
   let light = 1.2 * SUNWHITE * sunThrough(f) * (0.50 + 0.95 * pow(max(mu, 0.0), 4.0)) + SKYAMB * f.b * 0.72 + vec3f(0.02, 0.06, 0.07) * f.b;
   let cell = vec2f(pic - floor(pic / 4.0) * 4.0, floor(pic / 4.0));
-  let uv = (cell + clamp(corner.xy * 0.5 + 0.5, vec2f(0.004), vec2f(0.996))) / vec2f(4.0, 2.0);
+  let uv = (cell + clamp(corner.xy * 0.5 + 0.5, vec2f(0.004), vec2f(0.996))) / vec2f(4.0, 3.0);
   // which way the sun lies across the picture, to shade its lumps
   let side = vec2f(dot(SUN, right), dot(SUN, up));
   return mat4x4f(vec4f(cam + (W - cam) * nearer, 1.0), vec4f(light, alpha), vec4f(uv, side), vec4f(dist, 0.0, 0.0, 0.0));
@@ -157,18 +209,19 @@ fn fhash(p: vec2f) -> vec2f {
 fn lipAt(lip: texture_2d<f32>, x: f32) -> vec4f {
   let q = clamp((x + 90.0) / 150.0, 0.0, 1.0) * 511.0;
   let i = i32(floor(q));
-  return mix(textureLoad(lip, vec2i(i, 0), 0), textureLoad(lip, vec2i(min(i + 1, 511), 0), 0), fract(q));
+  return mix(textureLoad(lip, vec2i(i, 0), 0), textureLoad(lip, vec2i(min(i + 1, 511), 0), 0), fract(q)) * vec4f(1.0, WARP[0].y, 1.0, WARP[0].y);
 }
 `, [fieldLib]);
 const col = (i) => wgslFn(`fn sprayCol${i}(m: mat4x4f) -> vec4f { return m[${i}]; }`);
 
 const sprayFrag = wgslFn(/* wgsl */`
-fn sprayFrag(P: vec3f, cam: vec3f, light: vec4f, uv: vec4f, atlas: texture_2d<f32>, s: sampler, field: texture_3d<f32>, sf: sampler, soft: f32) -> vec4f {
+fn sprayFrag(P: vec3f, cam: vec3f, light: vec4f, uv: vec4f, atlas: texture_2d<f32>, s: sampler, field: texture_3d<f32>, sf: sampler, soft: f32, warp: mat4x4f) -> vec4f {
+  WARP = warp;
   let c = textureSample(atlas, s, uv.xy);
-  let d = textureSample(atlas, s, uv.xy + uv.zw * vec2f(0.016, 0.032));
+  let d = textureSample(atlas, s, uv.xy + uv.zw * vec2f(0.016, 0.021));
   var a = clamp(c.r * light.a, 0.0, 1.0);
   // clouds thin out where they touch the water instead of being cut by it
-  if (uv.y < 0.5) { a *= smoothstep(-0.03, soft, fieldAt(field, sf, P).r); }
+  if (uv.y < 0.3334) { a *= smoothstep(-0.03, soft, fieldAt(field, sf, P).r); }
   // thinner toward the sun means lit, thicker means in its own shade
   let shade = clamp(0.88 + (c.r - d.r) * 1.5 + (c.g - 0.5) * 0.9, 0.35, 1.4);
   let colour = aerial(light.rgb * mix(vec3f(shade * shade, shade, sqrt(shade)), vec3f(shade), 0.55) * vec3f(0.90, 0.975, 1.02), cam, P);
@@ -177,7 +230,7 @@ fn sprayFrag(P: vec3f, cam: vec3f, light: vec4f, uv: vec4f, atlas: texture_2d<f3
 `, [fieldLib]);
 
 /** [kind, how many] */
-const KINDS = [[2, 1900], [3, 2200], [1, 4200], [5, 1800], [0, 3400], [4, 700]];
+const KINDS = [[2, 1900], [3, 2200], [1, 4200], [5, 1800], [0, 3400], [6, 1500], [4, 900]];
 
 export class Spray {
   constructor({ lip, field, atlas }) {
@@ -190,12 +243,12 @@ export class Spray {
       g.setAttribute('position', new THREE.BufferAttribute(quad, 3));
       g.setIndex([0, 1, 2, 0, 2, 3]);
       g.instanceCount = count;
-      const m = flight({ corner: attribute('position', 'vec3'), idx: float(instanceIndex), kind: float(kind), count: float(count), time: U.time, cam: U.camPos, lip: texture(lip), field: field3, sf: sampler(field3), spit: U.spit }).toVar();
+      const m = flight({ corner: attribute('position', 'vec3'), idx: float(instanceIndex), kind: float(kind), count: float(count), time: U.time, cam: U.camPos, lip: texture(lip), field: field3, sf: sampler(field3), spit: U.spit, warp: U.warp, trackT: texture(trackTexture) }).toVar();
       const c = [0, 1, 2].map((i) => col(i)({ m }));
       const mat = new THREE.NodeMaterial();
       mat.side = THREE.DoubleSide;
       mat.positionNode = vec3(c[0].xyz);
-      mat.fragmentNode = sprayFrag({ P: varying(vec3(c[0].xyz), 'vP' + kind), cam: U.camPos, light: varying(c[1], 'vL' + kind), uv: varying(c[2], 'vU' + kind), atlas: tex, s: sampler(tex), field: field3, sf: sampler(field3), soft: float(kind === 2 || kind === 3 ? 0.12 : 0.3) });
+      mat.fragmentNode = sprayFrag({ P: varying(vec3(c[0].xyz), 'vP' + kind), cam: U.camPos, light: varying(c[1], 'vL' + kind), uv: varying(c[2], 'vU' + kind), atlas: tex, s: sampler(tex), field: field3, sf: sampler(field3), soft: float(kind === 2 || kind === 3 ? 0.12 : 0.3), warp: U.warp });
       mat.transparent = true;
       mat.depthWrite = false;
       mat.blending = THREE.CustomBlending;

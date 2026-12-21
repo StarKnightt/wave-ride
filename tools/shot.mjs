@@ -35,9 +35,9 @@ if (arg('without', null)) await page.evaluate((w) => { window.__wr.U.without.val
 const views = await page.evaluate(() => window.__wr.views);
 const cams = arg('cams', null);
 const list = cams ? String(cams).split(';').map((c, i) => [`cam${i}`, c.split(',').map(Number)]) : String(arg('views', 'barrel,lip,exit,drone')).split(',').map((v) => [v, views[v]]);
-const files = [];
+const files = [], pod = arg('dolphins', null) ? { list: JSON.parse(String(arg('dolphins'))) } : arg('pod', null) ? String(arg('pod')).split(',').map(Number) : null, warp = arg('warp', null) ? JSON.parse(String(arg('warp'))) : null;
 for (const t of times) for (const [tag, pose] of list) {
-  await page.evaluate(([t, p]) => window.__wr.frame(t, p), [t, pose]);
+  await page.evaluate(([t, p, w, d]) => window.__wr.frame(t, p, w || undefined, d), [t, pose, warp, pod]);
   const file = path.join(out, `${name}-${tag}${times.length > 1 ? '-' + String(t).replace('.', '_') : ''}.png`);
   await page.screenshot({ path: file });
   files.push(file);

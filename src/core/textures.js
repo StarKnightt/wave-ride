@@ -47,14 +47,22 @@ fn silkHeight(p: vec2f, size: f32) -> vec4f {
   var h = 0.0;
   // broad ribs with rounded backs and narrow creases between them
   let a = tvalue(q, vec2f(13.0, 2.0));
-  h += (1.0 - sqrt(pow(a * 2.0 - 1.0, 2.0) + 0.02)) * 0.42;
+  h += (1.0 - sqrt(pow(a * 2.0 - 1.0, 2.0) + 0.02)) * 0.17;
   let b = tvalue(q + 0.13, vec2f(29.0, 4.0));
-  h += (1.0 - sqrt(pow(b * 2.0 - 1.0, 2.0) + 0.03)) * 0.24;
-  h += tvalue(q + 0.71, vec2f(61.0, 6.0)) * 0.15;
-  h += tvalue(q + 0.29, vec2f(127.0, 11.0)) * 0.085;
-  h += tvalue(q + 0.53, vec2f(211.0, 23.0)) * 0.03;
+  h += (1.0 - sqrt(pow(b * 2.0 - 1.0, 2.0) + 0.03)) * 0.10;
+  h += tvalue(q + 0.71, vec2f(61.0, 9.0)) * 0.05;
+  h += tvalue(q + 0.29, vec2f(127.0, 17.0)) * 0.03;
+  // short wavelets, a few times as long as they are wide, sharp along the top: what a stretched wall is really covered with
+  let loud = 0.35 + 1.1 * smoothstep(0.3, 0.7, tvalue(uv + 0.77, vec2f(5.0, 6.0)));
+  let q2 = uv + sway * 2.2;
+  let r1 = tvalue(q2 + 0.09, vec2f(31.0, 19.0));
+  let r2 = tvalue(q2 + 0.41, vec2f(66.0, 45.0));
+  let r3 = tvalue(q2 + 0.67, vec2f(141.0, 97.0));
+  h += (1.0 - sqrt(pow(r1 * 2.0 - 1.0, 2.0) + 0.01)) * 0.17 * loud;
+  h += (1.0 - sqrt(pow(r2 * 2.0 - 1.0, 2.0) + 0.01)) * 0.10 * loud;
+  h += (1.0 - sqrt(pow(r3 * 2.0 - 1.0, 2.0) + 0.01)) * 0.045 * loud;
   // short cross ripples riding on them
-  h += tvalue(uv + sway * 2.0, vec2f(38.0, 46.0)) * 0.10;
+  h += tvalue(uv + sway * 2.0, vec2f(38.0, 46.0)) * 0.05;
   h += tvalue(uv + sway * 3.0 + 0.5, vec2f(90.0, 104.0)) * 0.05;
   // foam drawn out into threads
   let s1 = tvalue(q + 0.81, vec2f(47.0, 5.0));
@@ -62,7 +70,14 @@ fn silkHeight(p: vec2f, size: f32) -> vec4f {
   let s3 = tvalue(q + 0.61, vec2f(290.0, 40.0));
   let patchy = tvalue(uv + sway * 2.0 + 0.23, vec2f(7.0, 5.0));
   let threads = clamp(s1 * 0.42 + s2 * 0.34 + s3 * 0.24 + (patchy - 0.5) * 0.22, 0.0, 1.0);
-  return vec4f(h, threads, 0.0, 1.0);
+  // thin lines of old foam, pulled long by the flow, broken here and there
+  let meander = vec2f(tvalue(uv + 0.43, vec2f(23.0, 31.0)) - 0.5, tvalue(uv + 0.83, vec2f(17.0, 27.0)) - 0.5) * vec2f(0.055, 0.02) + vec2f(tvalue(uv + 0.13, vec2f(71.0, 90.0)) - 0.5, 0.0) * 0.014;
+  let net = tcell(uv + sway * 2.6 + meander, vec2f(11.0, 5.0), 2.0);
+  let net2 = tcell(uv + sway * 3.4 + 0.3 + meander * 1.3, vec2f(23.0, 7.0), 5.0);
+  let keep = smoothstep(0.52, 0.68, tvalue(uv + 0.19, vec2f(6.0, 9.0)) * 0.6 + tvalue(uv + 0.59, vec2f(19.0, 31.0)) * 0.4);
+  let grain = tvalue(uv + 0.11, vec2f(230.0, 210.0));
+  let line = max((1.0 - smoothstep(0.0, 0.025 + 0.035 * grain, net.y - net.x)), (1.0 - smoothstep(0.0, 0.03 + 0.05 * grain, net2.y - net2.x)) * 0.7) * keep * smoothstep(0.15, 0.55, grain + 0.2);
+  return vec4f(h, threads, line, 1.0);
 }
 `, [lib]);
 
@@ -75,11 +90,11 @@ fn silkSlope(p: vec2f, src: texture_2d<f32>, size: f32) -> vec4f {
   let r = textureLoad(src, vec2i((i.x + 1) % n, i.y), 0).r;
   let d = textureLoad(src, vec2i(i.x, (i.y + n - 1) % n), 0).r;
   let u = textureLoad(src, vec2i(i.x, (i.y + 1) % n), 0).r;
-  return vec4f((r - l) * 0.5 * size, (u - d) * 0.5 * size, c.r, c.g);
+  return vec4f((r - l) * 0.5 * size, (u - d) * 0.5 * size, c.b, c.g);
 }
 `);
 
-/** rg = slope per tile across and along the ribs, b = height 0..1, a = foam threads. */
+/** rg = slope per tile across and along the ribs, b = thin foam lines, a = foam threads. */
 export function makeSilk(renderer, size = 2048) {
   const h = makeTarget(size, size, { type: THREE.FloatType, filter: THREE.NearestFilter });
   runPass(renderer, makePass(silkHeight({ p: screenCoordinate.xy, size })), h);
@@ -113,10 +128,10 @@ export function makeCaustics(renderer, size = 512) {
   return rt.texture;
 }
 
-// Eight pictures of flying water in a 4 x 2 sheet: r = how much water, g = height (for shading), b = fine drops.
+// Twelve pictures of flying water in a 4 x 3 sheet: clouds, drops, and sheets thrown up in one piece: r = how much water, g = height (for shading), b = fine drops.
 const sprayGen = wgslFn(/* wgsl */`
 fn sprayGen(p: vec2f, size: vec2f) -> vec4f {
-  let cell = size / vec2f(4.0, 2.0);
+  let cell = size / vec2f(4.0, 3.0);
   let id = floor(p / cell);
   let k = id.x + id.y * 4.0;
   let c = fract(p / cell) * 2.0 - 1.0;
@@ -135,6 +150,29 @@ fn sprayGen(p: vec2f, size: vec2f) -> vec4f {
     // torn cloud of droplets
     let d = clamp(edge * smoothstep(0.24, 0.72, f + (1.0 - r) * 0.28), 0.0, 1.0) * (1.0 - smoothstep(0.86, 0.99, r));
     return vec4f(d, f, 0.0, 1.0);
+  }
+  if (k > 7.5) {
+    // a sheet of water thrown from one place: strands that fan out, webs between them, drops where they end
+    let d = c - vec2f(0.0, -0.92);
+    let ang = atan2(d.x, d.y);
+    let rho = length(d) / 1.8;
+    let bend = (tvalue(vec2f(rho * 2.2 + k * 5.0, c.x * 1.3 + k * 3.7 + 9.0) * e, per) - 0.5) * 1.5 * rho + (tvalue(c * 5.0 * e + vec2f(k * 11.0 + 20.0, 33.0) * e, per) - 0.5) * 0.30;
+    let s = ang + bend;
+    let reach = 0.30 + 0.62 * pow(tvalue(vec2f(s * 5.0 + 40.0 + k * 9.0, k) * e, per), 1.4) + 0.12 * tvalue(vec2f(s * 19.0 + 80.0, k * 3.0) * e, per);
+    let open = 1.0 - smoothstep(0.25, 0.80, abs(ang - 0.25 * sin(k * 2.4)));
+    let strands = tvalue(vec2f(s * 21.0 + 90.0, rho * 9.0 + k * 5.0) * e, per) * 0.45 + tvalue(vec2f(s * 58.0 + 190.0, rho * 24.0 + k * 3.0) * e, per) * 0.55;
+    let web = tvalue(vec2f(c.x * 9.0 + 30.0 + k * 7.0, c.y * 9.0 + 30.0) * e, per);
+    let left = rho / max(reach, 0.05);
+    let web2 = tvalue(vec2f(c.x * 27.0 + 130.0 + k * 7.0, c.y * 27.0 + 130.0) * e, per);
+    let holes = smoothstep(0.16 + 0.46 * left, 0.26 + 0.50 * left, strands * 0.45 + web * 0.35 + web2 * 0.30);
+    var m = holes * (1.0 - smoothstep(0.86, 1.02, left)) * smoothstep(0.02, 0.10, rho) * open;
+    // and what has already let go
+    let g2 = vec2f(s * 34.0 + 60.0, rho * 24.0 + k * 11.0);
+    let gi = floor(g2);
+    let gh = thash(gi + 13.0, per);
+    let dd = length((fract(g2) - 0.25 - 0.5 * gh) * vec2f(rho * 1.1 + 0.2, 1.0));
+    m = max(m, (1.0 - smoothstep(0.06, 0.06 + 0.22 * gh.y, dd)) * step(0.66, gh.x) * step(left, 1.55) * step(0.6, left) * open);
+    return vec4f(clamp(m, 0.0, 1.0) * (1.0 - smoothstep(0.90, 0.99, max(abs(c.x), abs(c.y)))), 0.35 + 0.6 * strands, 0.0, 1.0);
   }
   // separate drops and short threads
   var drops = 0.0;
@@ -158,7 +196,7 @@ fn sprayGen(p: vec2f, size: vec2f) -> vec4f {
 }
 `, [lib]);
 
-export function makeSprayAtlas(renderer, w = 2048, h = 1024) {
+export function makeSprayAtlas(renderer, w = 2048, h = 1536) {
   const rt = makeTarget(w, h, { type: THREE.UnsignedByteType, mips: true, aniso: 4 });
   runPass(renderer, makePass(sprayGen({ p: screenCoordinate.xy, size: new THREE.Vector2(w, h) })), rt);
   renderer.setRenderTarget(null);

@@ -9,6 +9,11 @@ import { config } from '../config.js';
 import { U } from '../core/uniforms.js';
 import { skyLib } from '../sky/lib.js';
 import { FIELD_WGSL, EDGE } from './field.js';
+import { WARP_WGSL } from './warp.js';
+import { LUMPS_WGSL } from './surface.js';
+import { trackTexture, TRACK } from './track.js';
+
+export const warpLib = wgslFn(`fn warpAnchor() -> f32 { return 0.0; }\n${WARP_WGSL}`, [skyLib]);
 
 export const fieldLib = wgslFn(/* wgsl */`
 fn fieldAnchor() -> f32 { return 0.0; }
@@ -21,7 +26,7 @@ const SUNWHITE = SUNCOL * 0.36;
 fn sunThrough(f: vec4f) -> vec3f { return exp(-KSUN * f.g); }
 // the light a wall of water gives off, for whatever only needs a rough idea of it
 fn glow(f: vec4f) -> vec3f { return vec3f(0.07, 0.27, 0.36) * (SUNWHITE * sunThrough(f) * 0.9 + SKYAMB * f.b * 0.8); }
-`, [skyLib]);
+`, [skyLib, warpLib]);
 
 const billowLib = wgslFn(/* wgsl */`
 fn billowAnchor() -> f32 { return 0.0; }
@@ -31,28 +36,32 @@ fn churned(x: f32, v: f32) -> f32 {
   return smoothstep(-11.0, -25.0, x - (v - 18.0) * 0.5) * outside * smoothstep(-185.0, -120.0, x);
 }
 fn billow(q: vec3f, t: f32, shape: texture_3d<f32>, s: sampler) -> f32 {
-  let a = textureSampleLevel(shape, s, q * vec3f(0.085, 0.1, 0.085) + vec3f(0.0, -t * 0.05, 0.0), 0.0);
-  let b = textureSampleLevel(shape, s, q * vec3f(0.17, 0.19, 0.17) + vec3f(0.3, -t * 0.09, 0.1), 0.0);
-  return (a.r - 0.42) * 3.0 + (b.g - 0.45) * 0.8;
+  let a = textureSampleLevel(shape, s, q * vec3f(0.085, 0.1, 0.085) + vec3f(0.0, t * 0.17, -t * 0.10), 0.0);
+  let b = textureSampleLevel(shape, s, q * vec3f(0.17, 0.19, 0.17) + vec3f(0.3, t * 0.36, 0.1 - t * 0.2), 0.0);
+  return (a.r - 0.42) * 3.0 + (b.g - 0.45) * 1.1;
 }
 // no wave is a clean curve: the crest rises and dips along its length and the face carries old swell
-fn lumps(l: vec2f, nz: texture_2d<f32>, sr: sampler) -> f32 {
-  return (textureSampleLevel(nz, sr, l * vec2f(0.0135, 0.0062) + 0.17, 1.0).r - 0.5) * 1.9
-       + (textureSampleLevel(nz, sr, l * vec2f(0.047, 0.019) + 0.53, 2.0).g - 0.5) * 0.50
-       + (textureSampleLevel(nz, sr, l * vec2f(0.151, 0.067) + 0.81, 2.5).b - 0.5) * 0.07;
-}
-`);
+${LUMPS_WGSL}
+`, [warpLib]);
 
 const sheetVertex = wgslFn(/* wgsl */`
-fn sheetVertex(a: vec3f, posT: texture_2d<f32>, nrmT: texture_2d<f32>, nv: f32, vs: texture_2d<f32>,
+fn sheetVertex(a: vec3f, warp: mat4x4f, rows: texture_2d<f32>, posT: texture_2d<f32>, nrmT: texture_2d<f32>, nv: f32, vs: texture_2d<f32>,
     d0: texture_2d<f32>, d1: texture_2d<f32>, d2: texture_2d<f32>, sr: sampler, nz: texture_2d<f32>, L: vec3f, amp: vec3f, drift: vec2f, time: f32,
-    shape: texture_3d<f32>, s3: sampler) -> mat4x4f {
-  let row = i32(a.y);
-  let x = a.z;
+    shape: texture_3d<f32>, s3: sampler, board: vec4f) -> mat4x4f {
+  WARP = warp;
+  // x is how far this place has come in breaking, wx is where it stands
+  let wx = a.z;
+  let x = clamp(phase(wx), -199.9, 259.9);
+  let along = clamp((phase(wx + 0.2) - phase(wx - 0.2)) / 0.4, -4.0, 4.0);
+  let rq = (x + 200.0) / 460.0 * 4095.0;
+  let rf = mix(textureLoad(rows, vec2i(i32(rq), 0), 0).r, textureLoad(rows, vec2i(min(i32(rq) + 1, 4095), 0), 0).r, fract(rq));
+  let r0 = i32(rf);
+  let rk = fract(rf);
+  let tall = WARP[0].y * smoothstep(-200.0, -165.0, wx) * (1.0 - smoothstep(225.0, 260.0, wx));
   var v = textureLoad(vs, vec2i(i32(a.x), 0), 0).r;
   var j = a.x;
   // the lip's edge is ragged: pull it back along the sheet by a different amount for each strand of water
-  let X = x + drift.x;
+  let X = wx + drift.x;
   let age = clamp((3.0 - x) / 13.0, 0.0, 1.0);
   if (v > 12.5 && v < 23.5 && x < 6.0 && x > -10.5) {
     let n = textureSampleLevel(nz, sr, vec2f(X * 0.031, 0.31), 2.5).r * 0.62 + textureSampleLevel(nz, sr, vec2f(X * 0.127, 0.71), 4.5).r * 0.38;
@@ -64,34 +73,36 @@ fn sheetVertex(a: vec3f, posT: texture_2d<f32>, nrmT: texture_2d<f32>, nv: f32, 
   let j0 = i32(floor(j));
   let jf = j - floor(j);
   let j1 = min(j0 + 1, i32(nv) - 1);
-  let p = mix(textureLoad(posT, vec2i(j0, row), 0), textureLoad(posT, vec2i(j1, row), 0), jf);
-  let n = mix(textureLoad(nrmT, vec2i(j0, row), 0), textureLoad(nrmT, vec2i(j1, row), 0), jf);
-  var N = normalize(n.xyz);
+  var p = mix(mix(textureLoad(posT, vec2i(j0, r0), 0), textureLoad(posT, vec2i(j1, r0), 0), jf), mix(textureLoad(posT, vec2i(j0, r0 + 1), 0), textureLoad(posT, vec2i(j1, r0 + 1), 0), jf), rk);
+  let n = mix(mix(textureLoad(nrmT, vec2i(j0, r0), 0), textureLoad(nrmT, vec2i(j1, r0), 0), jf), mix(textureLoad(nrmT, vec2i(j0, r0 + 1), 0), textureLoad(nrmT, vec2i(j1, r0 + 1), 0), jf), rk);
+  p.y *= tall;
+  var N = normalize(vec3f(n.x * along, n.y / max(tall, 0.05), n.z));
   let ea = normalize(cross(vec3f(1.0, 0.0, 0.0), N));
   let ex = cross(N, ea);
-  var P = vec3f(x, p.y, p.x);
+  var P = vec3f(wx, p.y, p.x);
   let outer = smoothstep(17.0, 19.0, v);
   let lab = vec2f(X, mix(p.z, p.w, outer) + drift.y);
   // chop, full on the flats, calmer where the face is stretched tight
   let taut = smoothstep(5.2, 9.0, v) * (1.0 - smoothstep(24.0, 27.5, v)) * smoothstep(60.0, 16.0, x);
   let k = mix(1.0, 0.3, taut);
-  let far = max(0.0, max(-34.0 - x, x - 16.0));
+  let far = max(0.0, max(-34.0 - wx, wx - 32.0));
   let spacing = 0.105 + far * 0.022;
   let l1 = max(log2(spacing / (L.y / 256.0)), 0.0);
   let l2 = max(log2(spacing / (L.z / 256.0)), 0.0);
   var d = textureSampleLevel(d0, sr, lab / L.x, 0.0).xyz * amp.x + textureSampleLevel(d1, sr, lab / L.y, l1).xyz * amp.y + textureSampleLevel(d2, sr, lab / L.z, l2).xyz * amp.z * smoothstep(1.6, 0.3, spacing);
   // the lip is a thin sheet: both of its skins move together
   let thin = smoothstep(13.0, 15.0, v) * (1.0 - smoothstep(21.5, 24.0, v)) * step(-12.0, x);
-  d *= k * (1.0 - thin);
-  let fade = smoothstep(-200.0, -196.0, x) * (1.0 - smoothstep(256.0, 260.0, x));
+  let bq = vec3f(wx, p.y, p.x) - board.xyz;
+  d *= k * (1.0 - thin) * (1.0 - board.w * exp(-dot(bq, bq) / 5.0));
+  let fade = smoothstep(-200.0, -196.0, wx) * (1.0 - smoothstep(256.0, 260.0, wx));
   // the lumps ride with the water; both skins of the lip carry the same ones
   let mask = smoothstep(7.0, 11.0, v) * (1.0 - smoothstep(25.0, 28.5, v)) * smoothstep(44.0, 26.0, x);
   P += ex * d.x + N * d.y + ea * d.z;
   if (mask > 0.001) {
     let l0 = vec2f(X, drift.y + 12.0 + (min(v, 36.0 - v) - 12.0) * 1.1);
     let e = 0.35;
-    let h = lumps(l0, nz, sr);
-    let hx = (lumps(l0 + vec2f(e, 0.0), nz, sr) - h) / e;
+    let h = lumps(l0);
+    let hx = (lumps(l0 + vec2f(e, 0.0)) - h) / e;
     let up = smoothstep(9.5, 13.0, v);
     let dir = normalize(mix(N, vec3f(0.0, 1.0, 0.15), up));
     P += dir * h * mask * mix(0.55, 0.80, up);
@@ -155,8 +166,40 @@ fn skyIn(R: vec3f, lift: f32, rough: f32, dome: texture_2d<f32>, ssky: sampler) 
   return mix(sky, vec3f(0.05, 0.26, 0.33), 0.75 * smoothstep(0.10, -0.25, y));
 }
 
+// what swims in the wall: x sunlight and y skylight on it, z how far along the ray, w how much of it there is
+var<private> POD: vec4f;
+var<private> PODC: vec3f;
+fn podAt(P: vec3f, rd: vec3f, cam: vec3f, many: f32, c0: mat4x4f, c1: mat4x4f, vp: mat4x4f, podT: texture_2d<f32>, ps: sampler) -> vec4f {
+  var best = vec4f(0.0);
+  for (var i = 0; i < i32(many); i++) {
+    var C = c0[min(i, 3)];
+    if (i > 3) { C = c1[i - 4]; }
+    // each one is looked up on the plane through its own middle that faces the eye
+    let to = C.xyz - cam;
+    let far = length(to);
+    let n = to / far;
+    let slant = dot(rd, n);
+    if (slant < 0.15) { continue; }
+    let t = dot(C.xyz - P, n) / slant;
+    if (t < 0.02) { continue; }
+    let Q = P + rd * t;
+    if (length(Q - C.xyz) > C.w * 2.7) { continue; }
+    let c = vp * vec4f(Q, 1.0);
+    let uv = vec2f(0.5, 0.5) + vec2f(0.5, -0.5) * c.xy / max(c.w, 0.01);
+    if (c.w < 0.05 || any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { continue; }
+    // the further in, the softer
+    let lod = clamp(t * 0.55, 0.0, 4.0);
+    let e = exp2(lod) * 0.7 / vec2f(textureDimensions(podT));
+    let s = (textureSampleLevel(podT, ps, uv + e, lod) + textureSampleLevel(podT, ps, uv - e, lod) + textureSampleLevel(podT, ps, uv + e * vec2f(1.0, -1.0), lod) + textureSampleLevel(podT, ps, uv + e * vec2f(-1.0, 1.0), lod)) * 0.25;
+    if (s.w < 0.004) { continue; }
+    // another animal behind or in front of this one
+    if (abs(s.z / s.w - f32(i) - 1.0) > 0.35) { continue; }
+    if (best.w < 0.004 || (s.w > 0.5 && t < best.z) || best.w < s.w * 0.5) { best = vec4f(s.x / s.w, s.y / s.w, t, clamp(s.w, 0.0, 1.0)); }
+  }
+  return best;
+}
 // Light coming up out of the water along the bent ray.
-fn body(P: vec3f, rd: vec3f, seed: f32, steps: i32, drift: vec2f, time: f32, inWave: f32,
+fn bodyLight(P: vec3f, rd: vec3f, seed: f32, steps: i32, drift: vec2f, time: f32, inWave: f32,
     field: texture_3d<f32>, sf: sampler, cau: texture_2d<f32>, nz: texture_2d<f32>, sr: sampler, dome: texture_2d<f32>, ssky: sampler, murk: f32) -> vec3f {
   var T = vec3f(1.0);
   var C = vec3f(0.0);
@@ -182,11 +225,21 @@ fn body(P: vec3f, rd: vec3f, seed: f32, steps: i32, drift: vec2f, time: f32, inW
   var t = 0.10;
   var before = 0.0;
   var last = fieldAt(field, sf, P + rd * 0.10);
+  PODC = vec3f(0.0);
+  var met = false;
   for (var k = 0; k < steps; k++) {
     let f = last;
     let p = P + rd * t;
     let dt = t - before;
     let ph1 = SUNWHITE * sunThrough(f) * ph;
+    if (POD.w > 0.0 && !met && t >= POD.z) {
+      let tq = max(POD.z - before, 0.0);
+      let eq = exp(-ext * tq);
+      let fq = fieldAt(field, sf, P + rd * POD.z);
+      let around = SKYAMB * fq.b * 0.9 + SUNWHITE * sunThrough(fq) * vec3f(0.20, 0.42, 0.44);
+      PODC = C + T * (ph1 + SKYAMB * f.b) * sca / ext * (1.0 - eq) + T * eq * (POD.x * SUNWHITE * sunThrough(fq) + POD.y * around);
+      met = true;
+    }
     if (f.r > 0.0 && k > 0) {
       // out through the other side, into the light
       var a = before;
@@ -205,7 +258,8 @@ fn body(P: vec3f, rd: vec3f, seed: f32, steps: i32, drift: vec2f, time: f32, inW
       // the sun itself, broken up by the sheet it comes through
       let mu = max(dot(rd, SUN), 0.0);
       beyond = beyond * vec3f(0.36, 0.68, 0.68) + SUNCOL * (pow(mu, 700.0) * 11.0 + pow(mu, 60.0) * 0.16) * vec3f(0.75, 1.0, 0.95);
-      return C + T * beyond;
+      let long = smoothstep(5.0, 13.0, te);
+      return C + T * mix(beyond, vec3f(0.004, 0.05, 0.08) * SKYAMB + sca / ext * (SKYAMB * 0.35 * f.b + ph1 * 0.45), long);
     }
     let bed = -depth;
     if (p.y < bed) {
@@ -229,6 +283,13 @@ fn body(P: vec3f, rd: vec3f, seed: f32, steps: i32, drift: vec2f, time: f32, inW
     last = fieldAt(field, sf, P + rd * t);
   }
   return C + T * (vec3f(0.004, 0.05, 0.08) * SKYAMB + sca / ext * SKYAMB * 0.35);
+}
+
+fn body(P: vec3f, rd: vec3f, seed: f32, steps: i32, drift: vec2f, time: f32, inWave: f32,
+    field: texture_3d<f32>, sf: sampler, cau: texture_2d<f32>, nz: texture_2d<f32>, sr: sampler, dome: texture_2d<f32>, ssky: sampler, murk: f32) -> vec3f {
+  let c = bodyLight(P, rd, seed, steps, drift, time, inWave, field, sf, cau, nz, sr, dome, ssky, murk);
+  if (inWave < 0.5 || POD.w <= 0.0 || dot(PODC, PODC) <= 0.0) { return c; }
+  return mix(c, PODC, POD.w);
 }
 
 // What the skin mirrors: the sky, or whatever part of the wave stands in the way.
@@ -258,7 +319,8 @@ fn mirrored(P: vec3f, R0: vec3f, steps: i32, rough: f32, field: texture_3d<f32>,
   var wall = vec3f(0.0);
   if (clear < 1.0) {
     let f = fieldAt(field, sf, near);
-    let foam = smoothstep(-13.0, -24.0, near.x) * 0.8 + smoothstep(5.0, 8.0, near.z) * smoothstep(-4.0, -9.0, near.x) * 0.3;
+    let nx = phase(near.x);
+    let foam = smoothstep(-13.0, -24.0, nx) * 0.8 + smoothstep(5.0, 8.0, near.z) * smoothstep(-4.0, -9.0, nx) * 0.3;
     wall = mix(glow(f) * 1.15, vec3f(0.8, 0.86, 0.88) * (SUNWHITE * sunThrough(f) * 0.6 + SKYAMB * f.b), foam);
     if (clear <= 0.0) { return wall; }
   }
@@ -283,6 +345,8 @@ fn glitter(lab: vec2f, gx: vec2f, gy: vec2f, NoH: f32, NoV: f32, Fh: f32, time: 
   let lobe = ggx(NoH, 0.30) * Fh * 0.25 / max(NoV, 0.12);
   return lobe * (0.12 + point);
 }
+fn vhash(n: f32) -> f32 { return fract(sin(n * 12.9898 + 4.1) * 43758.5453); }
+fn vnoise(x: f32) -> f32 { let i = floor(x); let f = x - i; let q = i - floor(i / 4096.0) * 4096.0; return mix(vhash(q), vhash(q + 1.0), f * f * (3.0 - 2.0 * f)); }
 fn ggx(NoH: f32, a: f32) -> f32 { let a2 = a * a; let d = NoH * NoH * (a2 - 1.0) + 1.0; return a2 / (3.14159 * d * d); }
 
 // cubic filter in four taps: up close the texels of the sea's slopes would glint as a grid
@@ -321,7 +385,7 @@ fn skinAt(lab: vec2f, gx: vec2f, gy: vec2f, L: vec3f, amp: vec3f, taut: f32, tim
   // and the slow heave of the whole wall under them
   let sc = vec2f(1.0 / 19.0, 1.0 / 41.0);
   let kc = textureSampleGrad(silk, sr, lab * sc + 0.61, gx * sc * 6.0, gy * sc * 6.0);
-  let ribs = ka.xy * sa * 0.125 + kb.xy * sb * 0.030 + kc.xy * sc * 0.27;
+  let ribs = ka.xy * sa * 0.125 + kb.xy * sb * 0.030 + kc.xy * sc * 0.09;
   o.slope = chop * mix(1.0, 0.34, taut) + ribs * mix(0.12, 1.0, taut);
   o.rib = ka.z;
   o.threads = ka.w * 0.6 + kb.w * 0.4;
@@ -346,9 +410,10 @@ fn skinAt(lab: vec2f, gx: vec2f, gy: vec2f, L: vec3f, amp: vec3f, taut: f32, tim
 `, [fieldLib]);
 
 const sheetFrag = wgslFn(/* wgsl */`
-fn sheetFrag(P: vec3f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f, cam: vec3f, time: f32, drift: vec2f, L: vec3f, amp: vec3f, steps: i32, bounces: i32,
+fn sheetFrag(P: vec3f, warp: mat4x4f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f, cam: vec3f, time: f32, drift: vec2f, L: vec3f, amp: vec3f, steps: i32, bounces: i32,
     s0: texture_2d<f32>, s1: texture_2d<f32>, s2: texture_2d<f32>, silk: texture_2d<f32>, froth: texture_2d<f32>, cau: texture_2d<f32>, nz: texture_2d<f32>, sr: sampler,
-    field: texture_3d<f32>, sf: sampler, dome: texture_2d<f32>, ssky: sampler, shape: texture_3d<f32>, s3: sampler, without: f32) -> vec4f {
+    field: texture_3d<f32>, sf: sampler, dome: texture_2d<f32>, ssky: sampler, shape: texture_3d<f32>, s3: sampler, without: f32, track: vec2f, trackT: texture_2d<f32>, pod: vec4f, pc0: mat4x4f, pc1: mat4x4f, vp: mat4x4f, podT: texture_2d<f32>, ps: sampler) -> vec4f {
+  WARP = warp;
   let x = c3.x;
   let v = c2.w;
   let edge = c1.w;
@@ -394,16 +459,44 @@ fn sheetFrag(P: vec3f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f, cam: vec3f, t
   let inthreads = max(max(max(fringe * 0.80, fall), crest), inner);
   let front = 9.6 + (-10.0 - x) * 0.09;
   let loose = smoothstep(-8.0, -15.0, x) * step(v, 17.0) * exp(-max(P.z - front, 0.0) / 3.2) * smoothstep(6.0, 9.0, P.z) * 0.85;
-  let laced = max(max(max(splash * 0.9, old), trail), loose);
+  // the wake of the board, carried back and up the face by the water it was cut into
+  var wake = 0.0;
+  var groove = 0.0;
+  let wi = (track.x - labI.x) / ${TRACK.step.toFixed(3)};
+  if (track.y > 0.5 && v < 18.0 && wi > -3.0 && wi < ${(TRACK.n - 2).toFixed(1)}) {
+    let i0 = i32(max(floor(wi), 0.0));
+    let k0 = textureLoad(trackT, vec2i(i0, 0), 0);
+    let k1 = textureLoad(trackT, vec2i(i0 + 1, 0), 0);
+    if (k0.x < 9000.0 && k1.x < 9000.0) {
+      let tk = mix(k0, k1, fract(max(wi, 0.0)));
+      let off = labI.y - tk.x + (textureSampleLevel(nz, sr, labI * vec2f(0.21, 0.21), 1.0).r - 0.5) * (0.10 + 0.5 * tk.y);
+      let wide = 0.10 + 0.20 * tk.y + 0.10 * abs(tk.z);
+      let live = smoothstep(-2.5, 1.0, wi) * exp(-tk.y / 2.2) * smoothstep(3.6, 2.6, tk.y);
+      wake = live * exp(-off * off / (wide * wide)) * (0.95 + 0.5 * abs(tk.z));
+      // the two small walls of water that run away from it
+      let arm = abs(off) - 0.16 - 0.55 * tk.y;
+      groove = live * arm / 0.10 * exp(-arm * arm / 0.02) * sign(off);
+    }
+  }
+  let laced = max(max(max(splash * 0.9, old), max(trail, wake)), loose);
 
   // the thin edge breaks into holes and drops
+  var solidness = 1.0;
   let torn = k.threads * 0.55 + k.lace2.r * 0.25 + k.lace2.a * 0.2;
   if (x < 2.0 && x > -10.5) {
-    let hole = (1.0 - smoothstep(0.0, 0.25 + 1.0 * age, away)) * smoothstep(0.05, 0.45, age);
-    if (torn < hole * 0.80) { discard; }
+    // it comes down in fingers: every strand of water ends at its own height, and thins out to threads first
+    let fx = P.x + drift.x + 0.05 * sin(away * 5.0 + P.x * 9.0);
+    let f1 = vnoise(fx * 0.9);
+    let f2 = vnoise(fx * 3.1 + 7.0);
+    let f3 = vnoise(fx * 9.7 + 31.0);
+    let finger = age * age * (1.9 * f1 * f1 + 1.0 * f2 * f2 + 0.5 * f3) + 0.05 * f3;
+    let left = (away - finger) / (0.10 + 0.75 * age * age);
+    let s0a = left + (torn - 0.42) * 2.6;
+    solidness = smoothstep(-0.12, 0.12, s0a / max(fwidth(s0a) * 0.9, 0.12) * 0.12);
+    if (solidness < 0.02) { discard; }
   }
 
-  var slope = k.slope;
+  var slope = k.slope + vec2f(0.05, 0.22) * groove;
   var N = normalize(Ng - ex * slope.x - ea * slope.y);
   var NoV = dot(N, V);
   // ripples hide the sides that face away: lean what is left toward the eye, gently, so no outline is drawn
@@ -414,30 +507,49 @@ fn sheetFrag(P: vec3f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f, cam: vec3f, t
   let rough = clamp(0.035 + foot2 * 0.35, 0.035, 0.30);
 
   let inWave = select(0.0, 1.0, x > -60.0 && x < 60.0 && P.z > -22.0 && P.z < 13.0);
-  let here = fieldAt(field, sf, vec3f(x, c3.y, c3.z) + Ng * 0.28);
+  let here = fieldAt(field, sf, vec3f(P.x, c3.y, c3.z) + Ng * 0.28);
 
   var colour = vec3f(0.0);
   let solid = max(white, ball);
+  colour = glow(here) * vec3f(0.42, 0.50, 0.52);
   if (solid < 0.97) {
-    let F = 0.02 + 0.045 * taut + 0.98 * pow(1.0 - NoV, 5.0) / (1.0 + rough * 3.0);
+    let F = 0.02 + 0.028 * taut + 0.98 * pow(1.0 - NoV, 5.0) / (1.0 + rough * 3.0);
     // what is seen through the skin bends with the broad shapes only; the fine ribs live on the surface
     let Nb = normalize(Ng - (ex * slope.x + ea * slope.y) * mix(1.0, 0.22, taut));
     let rd = refract(-V, normalize(Nb + V * max(0.12 - dot(Nb, V), 0.0)), 0.75);
     // water full of bubbles behind the foam
     let roof = smoothstep(11.0, 14.0, v) * (1.0 - smoothstep(18.0, 18.4, v)) * smoothstep(9.0, 2.0, x);
     let murk = (fringe + fall * 0.7 + splash) * 1.6 + laced * 0.7 + roof * 1.5;
-    let base = vec3f(x, c3.y, c3.z);
+    let base = vec3f(P.x, c3.y, c3.z);
+    if (pod.x > 0.5 && inWave > 0.5) {
+      // only the broad heave of the wall bends them, the fine ripples would shred their outline
+      let sw = vec2f(1.0 / 7.0, 1.0 / 17.0);
+      let broad = textureSampleLevel(silk, sr, labI * sw, 5.0).xy * sw * 0.10 + textureSampleLevel(silk, sr, labI * sw, 3.2).xy * sw * 0.022;
+      // seen along the wall every ripple counts for more, so there they are allowed less
+      let calm = clamp(dot(Ng, V) * 1.5, 0.15, 1.0) * 0.8;
+      let Np = normalize(Ng - (ex * broad.x + ea * broad.y) * calm);
+      let rp = refract(-V, normalize(Np + V * max(0.12 - dot(Np, V), 0.0)), 0.75);
+      POD = podAt(base, rp, cam, pod.x, pc0, pc1, vp, podT, ps);
+    }
     var under = body(select(P, base, inWave > 0.5), rd, clamp(log2(foot2 * 30.0), 0.0, 5.0), steps, drift, time, inWave, field, sf, cau, nz, sr, dome, ssky, murk);
     var R = reflect(-V, N);
     // a ripple tilted right over would mirror the water at its own foot: lift the ray clear of the skin
     let low = dot(R, Ng);
     R = normalize(R + Ng * max(0.14 - low, 0.0));
-    let refl = mirrored(P + Ng * 0.1, R, bounces, rough, field, sf, dome, ssky);
+    var refl = mirrored(P + Ng * 0.1, R, bounces, rough, field, sf, dome, ssky);
+    // inside the tube the sky arrives through green water: no violet in what the wall mirrors
+    refl = mix(refl, dot(refl, vec3f(0.25, 0.6, 0.15)) * vec3f(0.62, 1.05, 1.12), 0.75 * taut * (1.0 - smoothstep(16.0, 18.5, v)));
     // each rib has a side that gathers the light and a side that sheds it
     let patchy = textureSampleLevel(nz, sr, mix(labI, labO, step(0.5, outer)) * vec2f(0.043, 0.016) + 0.3, 1.0).g;
     let gather = (slope.x * 1.0 - slope.y * 0.5) * taut * mix(0.25, 1.15, smoothstep(0.35, 0.66, patchy));
     under *= 1.0 + 0.26 * gather / (0.55 + abs(gather));
     colour = mix(under, refl, select(clamp(F, 0.0, 1.0), 0.0, without == 1.0));
+    if (taut > 0.01 && v < 18.5) {
+      let rg = refract(-V, normalize(N + V * max(0.12 - NoV, 0.0)), 0.75);
+      let mg = max(dot(rg, SUN), 0.0);
+      let speck = textureSampleGrad(nz, sr, labI * vec2f(1.9, 0.9) + time * 0.05, gxI * 1.9, gyI * 1.4).g;
+      colour += SUNCOL * vec3f(0.80, 1.0, 0.97) * exp(-KSUN * here.g * 0.8) * (pow(mg, 420.0) * 3.0 * smoothstep(0.35, 0.65, speck) + pow(mg, 60.0) * 4.0 * pow(clamp(speck * 1.5, 0.0, 1.0), 14.0)) * taut;
+    }
     let H = normalize(V + SUN);
     let Fh = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
     let spec = min(ggx(max(dot(N, H), 0.0), rough) * Fh * 0.25 / max(NoV, 0.12), 22.0);
@@ -451,10 +563,27 @@ fn sheetFrag(P: vec3f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f, cam: vec3f, t
   let lp = k.lace.r * 0.62 + k.lace2.r * 0.24 + k.lace.g * 0.12;
   let lacedLevel = 1.02 - laced;
   let cLace = smoothstep(lacedLevel - 0.02, lacedLevel + 0.15, lp) * smoothstep(0.03, 0.14, laced);
-  var cover = max(cThreads * 0.92, cLace * 0.95);
+  let lines = k.rib * taut * (1.0 - white) * (0.35 + 0.65 * smoothstep(24.0, 5.0, dist)) * smoothstep(40.0, 10.0, x);
+  let foot2o = max(length(gxO), length(gyO));
+  var cover = max(max(cThreads * 0.92, cLace * 0.95), lines * 0.55);
   let sp = k.lace.g * 0.35 + k.lace2.g * 0.25 + k.lace2.r * 0.25 + k.lace2.a * 0.3;
   let cSolid = smoothstep(1.02 - solid * 1.1, 1.22 - solid * 1.1, sp + 0.16);
-  cover = max(cover, cSolid);
+  var gaps = 1.0;
+  var knit = 0.5;
+  if (white > 0.2) {
+    // laid on in space rather than along the sheet, which is crumpled here, and sliding down the front as it tumbles
+    let w = vec3f(labO.x, P.y + time * 1.7, P.z + drift.y * 0.5);
+    let bend = (textureSampleLevel(nz, sr, w.xy * 0.05, 2.0).rg - 0.5) * 1.6;
+    let front = clamp(abs(Ng.z) * 1.6, 0.0, 1.0);
+    let ua = mix(w.xz, vec2f(w.x, w.y * 0.8), step(0.45, front)) + bend;
+    let na = textureSampleLevel(froth, sr, ua * 0.095, clamp(log2(foot2o * 97.0), 0.0, 6.0)).r;
+    let nb = textureSampleLevel(froth, sr, ua.yx * 0.27 + 0.3, clamp(log2(foot2o * 276.0), 0.0, 6.0)).r;
+    let puff = textureSampleLevel(nz, sr, ua * 0.021 + 0.6, 2.0).r;
+    knit = na * 0.60 + nb * 0.52;
+    let young = smoothstep(-34.0, -12.0, x);
+    gaps = smoothstep(0.27, 0.47, knit + (puff - 0.5) * 0.9 + 0.13 * young);
+  }
+  cover = max(cover, cSolid * mix(1.0, gaps, smoothstep(0.3, 0.8, white)));
   if (without == 3.0) { cover = 0.0; }
   if (cover > 0.003) {
     var Nf = normalize(Ng - ex * slope.x * 0.6 - ea * slope.y * 0.6);
@@ -466,7 +595,7 @@ fn sheetFrag(P: vec3f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f, cam: vec3f, t
       let g = vec3f(billow(q + vec3f(e, 0.0, 0.0), time, shape, s3), billow(q + vec3f(0.0, e, 0.0), time, shape, s3), billow(q + vec3f(0.0, 0.0, e), time, shape, s3)) - b0;
       let gr = g / e * white;
       Nf = normalize(Ng - (gr - Ng * dot(gr, Ng)) * 0.75);
-      hollow = clamp(0.56 + b0 * 0.85, 0.0, 1.0);
+      hollow = clamp(0.52 + b0 * 0.85 + (knit - 0.42) * 1.1, 0.0, 1.0);
     }
     // froth: small lumps on the big ones
     let fg = 0.09;
@@ -485,7 +614,7 @@ fn sheetFrag(P: vec3f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f, cam: vec3f, t
     colour = mix(colour, lit, cover);
   }
   colour = aerial(colour, cam, P);
-  return vec4f(max(colour, vec3f(0.0)), 1.0);
+  return vec4f(max(colour, vec3f(0.0)), solidness);
 }
 `, [waterLib, billowLib]);
 
@@ -507,9 +636,11 @@ fn seaVertex(base: vec2f, a: vec3f, d0: texture_2d<f32>, d1: texture_2d<f32>, d2
 }
 `);
 const seaFrag = wgslFn(/* wgsl */`
-fn seaFrag(P: vec3f, base: vec2f, cam: vec3f, time: f32, drift: vec2f, L: vec3f, amp: vec3f, zs: vec2f,
+fn seaFrag(P: vec3f, warp: mat4x4f, base: vec2f, cam: vec3f, time: f32, drift: vec2f, L: vec3f, amp: vec3f, zs: vec2f,
     s0: texture_2d<f32>, s1: texture_2d<f32>, s2: texture_2d<f32>, foamT: texture_2d<f32>, silk: texture_2d<f32>, froth: texture_2d<f32>, cau: texture_2d<f32>, nz: texture_2d<f32>, sr: sampler,
     field: texture_3d<f32>, sf: sampler, dome: texture_2d<f32>, ssky: sampler) -> vec4f {
+  WARP = warp;
+  let px = phase(P.x);
   let lab = base + drift;
   let gx = dpdx(lab);
   let gy = dpdy(lab);
@@ -538,8 +669,8 @@ fn seaFrag(P: vec3f, base: vec2f, cam: vec3f, time: f32, drift: vec2f, L: vec3f,
   let f0 = textureSample(foamT, sr, lab / L.x).r;
   let patchy = textureSampleLevel(nz, sr, lab * 0.0061, 0.0).r;
   let reef = smoothstep(-160.0, -30.0, P.z) * (1.0 - smoothstep(70.0, 210.0, P.z)) * (1.0 - smoothstep(60.0, 190.0, P.x));
-  let front = 9.6 + (-10.0 - P.x) * 0.09;
-  let loose = smoothstep(-8.0, -15.0, P.x) * smoothstep(-170.0, -80.0, P.x) * exp(-max(P.z - front, 0.0) / 3.2) * smoothstep(5.0, 9.0, P.z) * 0.85;
+  let front = 9.6 + (-10.0 - px) * 0.09;
+  let loose = smoothstep(-8.0, -15.0, px) * smoothstep(-170.0, -80.0, px) * exp(-max(P.z - front, 0.0) / 3.2) * smoothstep(5.0, 9.0, P.z) * 0.85;
   let foam = loose + clamp((0.30 - f0) * 1.1, 0.0, 0.5) + reef * 0.46 * smoothstep(0.50, 0.68, patchy);
   let lp = k.lace.r * 0.62 + k.lace2.r * 0.24 + k.lace.g * 0.12;
   let cover = smoothstep(0.97 - foam, 1.2 - foam, lp) * smoothstep(0.03, 0.14, foam);
@@ -548,7 +679,8 @@ fn seaFrag(P: vec3f, base: vec2f, cam: vec3f, time: f32, drift: vec2f, L: vec3f,
 }
 `, [waterLib]);
 
-function sheetGeometry({ NV, NX, xs }) {
+function sheetGeometry({ NV, xs }) {
+  const NX = xs.length;
   const pos = new Float32Array(NV * NX * 3);
   let o = 0;
   for (let i = 0; i < NX; i++) for (let j = 0; j < NV; j++) { pos[o++] = j; pos[o++] = i; pos[o++] = xs[i]; }
@@ -587,13 +719,14 @@ function fanGeometry(rings, segments) {
 }
 
 export class Water {
-  constructor({ sheet, field, sim, sky, shape, silk, froth, caustics, noise2D }) {
+  constructor({ sheet, field, sim, sky, shape, silk, froth, caustics, noise2D, pod }) {
+    const podT = texture(pod);
     const a = attribute('position', 'vec3');
     const L = uniform(sim.sizes);
     const d0 = texture(sim.disp[0]), d1 = texture(sim.disp[1]), d2 = texture(sim.disp[2]);
     const s0 = texture(sim.slope[0]), dome = texture(sky.texture), nz = texture(noise2D), field3 = texture3D(field), shape3 = texture3D(shape);
     const common = {
-      cam: U.camPos, time: U.time, drift: U.drift, L, amp: U.waveAmp,
+      cam: U.camPos, time: U.time, drift: U.drift, warp: U.warp, L, amp: U.waveAmp,
       s0, s1: texture(sim.slope[1]), s2: texture(sim.slope[2]), silk: texture(silk), froth: texture(froth), cau: texture(caustics), nz, sr: sampler(s0),
       field: field3, sf: sampler(field3), dome, ssky: sampler(dome),
     };
@@ -607,16 +740,17 @@ export class Water {
     vTex.needsUpdate = true;
 
     const m = sheetVertex({
-      a, posT: texture(sheet.pos), nrmT: texture(sheet.nrm), nv: sheet.NV, vs: texture(vTex), d0, d1, d2, sr: sampler(d0), nz, L, amp: U.waveAmp,
-      drift: U.drift, time: U.time, shape: shape3, s3: sampler(shape3),
+      a, warp: U.warp, rows: texture(sheet.rows), posT: texture(sheet.pos), nrmT: texture(sheet.nrm), nv: sheet.NV, vs: texture(vTex), d0, d1, d2, sr: sampler(d0), nz, L, amp: U.waveAmp,
+      drift: U.drift, time: U.time, shape: shape3, s3: sampler(shape3), board: U.board,
     }).toVar();
     const c = [0, 1, 2, 3].map((i) => col(i)({ m }));
     const mat = new THREE.NodeMaterial();
     mat.side = THREE.DoubleSide;
+    mat.alphaToCoverage = true;
     mat.positionNode = vec3(c[0].xyz);
     mat.fragmentNode = sheetFrag({
       P: positionWorld, c0: varying(c[0], 'vC0'), c1: varying(c[1], 'vC1'), c2: varying(c[2], 'vC2'), c3: varying(c[3], 'vC3'),
-      ...common, steps: config.march, bounces: config.mirror, without: U.without, shape: shape3, s3: sampler(shape3),
+      ...common, steps: config.march, bounces: config.mirror, without: U.without, shape: shape3, s3: sampler(shape3), track: U.track, trackT: texture(trackTexture), pod: U.pod, pc0: U.podA, pc1: U.podB, vp: U.viewProj, podT, ps: sampler(podT),
     });
     this.wave = new THREE.Mesh(sheetGeometry(sheet), mat);
     this.wave.frustumCulled = false;

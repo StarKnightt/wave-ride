@@ -12,11 +12,16 @@ import { bakeSheet, bakeField, bakeLip } from './wave/field.js';
 import { Water } from './wave/water.js';
 import { Spray } from './fx/spray.js';
 import { Island } from './world/island.js';
+import { Dolphins } from './life/dolphins.js';
+import { Board } from './life/board.js';
+import { putBoard } from './life/rider.js';
+import { calmWarp, freeWarp, packWarp } from './wave/warp.js';
 
 export class World {
   constructor(renderer) {
     this.renderer = renderer;
     this.scene = new THREE.Scene();
+    this.warp = calmWarp();
   }
 
   async build(progress = () => {}) {
@@ -34,20 +39,39 @@ export class World {
     await breathe();
     progress(0.72, 'letting the sun through'); await breathe();
     const field = bakeField();
-    this.water = new Water({ sheet, field, sim: this.sim, sky: this.sky, shape: noise3.shape, silk, froth, caustics, noise2D });
+    this.dolphins = new Dolphins({ field, noise2D, caustics });
+    this.water = new Water({ pod: this.dolphins.target.texture, sheet, field, sim: this.sim, sky: this.sky, shape: noise3.shape, silk, froth, caustics, noise2D });
     this.spray = new Spray({ lip, field, atlas });
     this.island = new Island(noise2D);
-    this.scene.add(this.sky.mesh, this.island.mesh, this.water.sea, this.water.wave, this.spray.group);
+    this.board = new Board({ field, noise2D, caustics, silk, froth });
+    this.froth = froth;
+    this.scene.add(this.sky.mesh, this.island.mesh, this.dolphins.open, this.board.mesh, this.water.sea, this.water.wave, this.spray.group);
     progress(0.9, 'filling the barrel'); await breathe();
   }
 
-  update(time, camera) {
+  /** @param warp how the wave is bent now; left out, it goes its own way */
+  update(time, camera, warp = freeWarp(time, this.warp), pod = [], ride = null) {
+    this.board.mesh.visible = !!ride;
+    if (ride) putBoard(this.board, ride.board, ride.past);
+    else { U.board.value.w = 0; U.track.value.y = 0; }
+    warp.time = time;
+    packWarp(warp, U.warp.value);
     U.time.value = time;
     U.drift.value.set(RUN[0] * time, RUN[1] * time);
     U.camPos.value.copy(camera.position);
+    // the swimmers are drawn with a wider lens: bent rays reach further than the eye's own
+    const wide = this.wide ??= new THREE.PerspectiveCamera();
+    wide.fov = (2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * 1.45) * 180) / Math.PI;
+    wide.aspect = camera.aspect; wide.near = 0.08; wide.far = 200;
+    wide.updateProjectionMatrix();
+    wide.position.copy(camera.position); wide.quaternion.copy(camera.quaternion);
+    wide.updateMatrixWorld();
+    U.viewProj.value.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse);
+    this.dolphins.set(pod);
     this.sim.update(time);
     this.sky.update(camera);
     this.water.update(camera);
     this.island.update();
+    this.dolphins.render(this.renderer, wide);
   }
 }

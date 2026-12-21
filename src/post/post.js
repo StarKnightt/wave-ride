@@ -43,8 +43,60 @@ fn bloomUp(p: vec2f, res: vec2f, small: texture_2d<f32>, same: texture_2d<f32>, 
 
 
 const finish = wgslFn(/* wgsl */`
-fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s: sampler, exposure: f32, time: f32, fadeIn: f32) -> vec4f {
-  let uv = p / res;
+fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s: sampler, exposure: f32, time: f32, fadeIn: f32, lens: vec4f, froth: texture_2d<f32>, wrapS: sampler) -> vec4f {
+  let raw = p / res;
+  let asp = vec2f(res.x / res.y, 1.0);
+  // the curve of a small wide lens: corners stay where they are, the middle comes a little nearer
+  let c0 = (raw - 0.5) * asp;
+  let rr = dot(c0, c0);
+  let most = 0.25 * dot(asp, asp);
+  var uv = 0.5 + (raw - 0.5) * (1.0 + lens.z * rr) / (1.0 + lens.z * most);
+  // --- water on the glass
+  var veil = 0.0;
+  var rim = 0.0;
+  if (lens.x > 0.01) {
+    let q0 = raw * asp;
+    for (var k = 0; k < 3; k++) {
+      let fk = f32(k);
+      let size = 3.2 + 3.6 * fk;
+      let q = q0 * size + vec2f(fk * 7.3, fk * 3.1);
+      let id = floor(q);
+      let h1 = lhash(id + fk * 17.0);
+      // each place keeps a drop for a while, then another
+      let life = 2.4 + 3.0 * h1.x;
+      let turn = floor(time / life + h1.y);
+      let age = fract(time / life + h1.y);
+      let h2 = lhash(id * 1.37 + turn * 3.1 + fk);
+      let h3 = lhash(id * 2.11 + turn * 1.7 + fk + 9.0);
+      if (h2.x > lens.x * (0.34 - 0.06 * fk)) { continue; }
+      let slide = age * age * (0.10 + 0.35 * h3.y);
+      let at = 0.32 + 0.36 * vec2f(h3.x, h2.y) + vec2f(0.03 * sin(age * 9.0 + h2.x * 6.0), slide);
+      var d = fract(q) - at;
+      let radius = (0.10 + 0.19 * h1.y * h2.y) * smoothstep(0.0, 0.03, age) * (1.0 - smoothstep(0.80, 1.0, age));
+      // not a circle: pulled down by its weight, uneven at the edge
+      let ang = atan2(d.y, d.x);
+      let shape = 1.0 + 0.10 * sin(ang * 2.0 + h2.y * 6.0) + 0.07 * sin(ang * 3.0 + h3.x * 6.0);
+      d.y *= select(1.0, 0.82, d.y > 0.0);
+      let l = length(d) / max(radius * shape, 1e-3);
+      if (l < 1.0) {
+        // too near to be sharp: a soft-edged lens that shows a small upside-down picture of everything
+        let on = 1.0 - smoothstep(0.40, 1.0, l);
+        let dome = sqrt(max(1.0 - l * l, 0.0));
+        uv += (-d / size * (2.4 + 1.5 * h3.x) / asp * (0.35 + 0.65 * (1.0 - dome))) * on;
+        veil = max(veil, on);
+        rim += (smoothstep(0.30, 0.75, l) * (1.0 - smoothstep(0.75, 1.0, l))) * (0.07 * -d.y / max(radius, 1e-3) - 0.015);
+      }
+    }
+  }
+  if (lens.y > 0.01) {
+    // a whole sheet of water running down over it
+    let q = raw * asp + vec2f(0.0, -time * 0.9);
+    let e = 0.004;
+    let f0 = sheetOf(q, time);
+    uv += vec2f(sheetOf(q + vec2f(e, 0.0), time) - f0, sheetOf(q + vec2f(0.0, e), time) - f0) / e * 0.0085 * lens.y;
+    veil = max(veil, lens.y);
+  }
+  uv = clamp(uv, vec2f(0.001), vec2f(0.999));
   let t = 1.0 / res;
   var col = textureSampleLevel(src, s, uv, 0.0).rgb;
   // edges between very bright and dark keep stair steps after averaging in linear light: smooth along them
@@ -72,7 +124,28 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
     }
     col = mix(col, sum / wsum, edge);
   }
+  if (veil > 0.0) {
+    let far = 15.0 * t * veil * res.y / 1080.0;
+    let soft = (textureSampleLevel(src, s, uv + far * vec2f(1.0, 0.35), 0.0).rgb + textureSampleLevel(src, s, uv + far * vec2f(-0.35, 1.0), 0.0).rgb
+      + textureSampleLevel(src, s, uv + far * vec2f(-1.0, -0.35), 0.0).rgb + textureSampleLevel(src, s, uv + far * vec2f(0.35, -1.0), 0.0).rgb
+      + textureSampleLevel(src, s, uv + far * vec2f(0.33, 0.45), 0.0).rgb + textureSampleLevel(src, s, uv + far * vec2f(-0.45, 0.33), 0.0).rgb
+      + textureSampleLevel(src, s, uv + far * vec2f(-0.33, -0.45), 0.0).rgb + textureSampleLevel(src, s, uv + far * vec2f(0.45, -0.33), 0.0).rgb) * 0.125;
+    col = mix(col, min(soft, vec3f(6.0)), min(veil * 1.2, 1.0)) * (1.0 + clamp(rim, -0.25, 0.5));
+  }
   col += textureSampleLevel(bloom, s, uv, 0.0).rgb * 0.022;
+  if (lens.w > 0.001) {
+    // under it: nothing but light and bubbles, turning over
+    let a = time * 1.9;
+    let m = mat2x2f(cos(a), sin(a), -sin(a), cos(a));
+    let q = m * c0;
+    let b1 = textureSampleLevel(froth, wrapS, q * 0.55 + vec2f(time * 0.9, time * 0.4), 1.0);
+    let b2 = textureSampleLevel(froth, wrapS, q * 1.4 - vec2f(time * 0.5, time * 1.1), 0.0);
+    let b3 = textureSampleLevel(froth, wrapS, q * 0.21 + vec2f(-time * 0.35, time * 0.5), 2.0);
+    let thick = clamp(b3.g * 0.9 + b1.r * 0.45 + b2.r * 0.25 - 0.10, 0.0, 1.0);
+    let up = clamp(0.5 + (m * vec2f(0.0, 1.0)).x * c0.x + (m * vec2f(0.0, 1.0)).y * c0.y, 0.0, 1.0);
+    let wash = mix(vec3f(0.05, 0.36, 0.42), vec3f(1.25, 1.42, 1.42), thick) * (0.45 + 0.85 * up);
+    col = mix(col, wash, smoothstep(0.0, 1.0, clamp(lens.w * 1.9 - 0.9 * (1.0 - thick), 0.0, 1.0)));
+  }
   col *= exposure;
   // film curve; colours keep most of their hue on the way up instead of all running to white
   let film = aces(col * 1.5);
@@ -87,6 +160,16 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
   let n = fract(sin(dot(p + vec2f(fract(time * 7.31) * 311.0, fract(time * 3.17) * 173.0), vec2f(12.9898, 78.233))) * 43758.5453);
   srgb += (n - 0.5) * (1.2 / 255.0);
   return vec4f(srgb * fadeIn, 1.0);
+}
+// thickness of water sliding down glass: long tongues that wander sideways
+fn sheetOf(q: vec2f, t: f32) -> f32 {
+  let w = q + vec2f(0.10 * sin(q.y * 3.1 + 1.0) + 0.05 * sin(q.y * 7.7 + t), 0.0);
+  return sin(w.x * 9.0 + 1.3 * sin(w.y * 2.3)) * 0.5 + sin(w.x * 21.0 + 2.1 * sin(w.y * 3.7 + 2.0) + 0.7) * 0.28 + sin(w.x * 43.0 + 1.7 * sin(w.y * 6.1 + 4.0)) * 0.12 + sin(w.y * 8.0 + 2.0 * sin(w.x * 6.0)) * 0.35;
+}
+fn lhash(p: vec2f) -> vec2f {
+  var q = fract(vec3f(p.xyx) * vec3f(0.1031, 0.1030, 0.0973));
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.xx + q.yz) * q.zy);
 }
 fn seen(c: vec3f, exposure: f32) -> f32 {
   let l = dot(c, vec3f(0.2126, 0.7152, 0.0722)) * exposure * 1.5;
@@ -105,10 +188,11 @@ fn aces(c: vec3f) -> vec3f {
 const LEVELS = 6;
 
 export class Post {
-  constructor(renderer) {
+  constructor(renderer, froth) {
+    this.froth = froth;
     this.renderer = renderer;
     this.width = this.height = 0;
-    this.u = { res: uniform(new THREE.Vector2()), exposure: uniform(0.62), time: uniform(0), fadeIn: uniform(1) };
+    this.u = { res: uniform(new THREE.Vector2()), exposure: uniform(0.62), time: uniform(0), fadeIn: uniform(1), /** water drops, a sheet of water, how curved the lens is, how far under */ lens: uniform(new THREE.Vector4(0, 0, 0.13, 0)) };
   }
 
   setSize(w, h) {
@@ -136,7 +220,7 @@ export class Post {
       this.up.push({ rt, pass: makePass(bloomUp({ p: screenCoordinate.xy, res: d.res, small: smallTex, same: texture(d.rt.texture), s: sampler(smallTex) })) });
     }
     const bloom = texture(this.up[this.up.length - 1].rt.texture);
-    this.finalPass = makePass(finish({ p: screenCoordinate.xy, res: u.res, src: input, bloom, s: sampler(input), exposure: u.exposure, time: u.time, fadeIn: u.fadeIn }));
+    this.finalPass = makePass(finish({ p: screenCoordinate.xy, res: u.res, src: input, bloom, s: sampler(input), exposure: u.exposure, time: u.time, fadeIn: u.fadeIn, lens: u.lens, froth: texture(this.froth), wrapS: sampler(texture(this.froth)) }));
   }
 
   render(scene, camera, output = null) {

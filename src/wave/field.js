@@ -12,7 +12,8 @@ export const EDGE = { x0: -200, x1: 260 };
 /** the box the field covers, and how its slices bunch up round the lip */
 export const BOX = { cx: -8, k: 8, q: 2.85, y0: -3.5, y1: 9.5, z0: -24, z1: 15 };
 export const FIELD_WGSL = /* wgsl */`
-fn fieldAt(t: texture_3d<f32>, s: sampler, p: vec3f) -> vec4f {
+fn fieldAt(t: texture_3d<f32>, s: sampler, p0: vec3f) -> vec4f {
+  let p = vec3f(phase(p0.x), p0.y / WARP[0].y, p0.z);
   let q = (p.x - (${BOX.cx.toFixed(1)})) / ${BOX.k.toFixed(1)};
   let u = 0.5 + 0.5 * log(q + sqrt(q * q + 1.0)) / ${BOX.q.toFixed(3)};
   let f = textureSampleLevel(t, s, vec3f(u, (p.y - (${BOX.y0.toFixed(1)})) / ${(BOX.y1 - BOX.y0).toFixed(1)}, (p.z - (${BOX.z0.toFixed(1)})) / ${(BOX.z1 - BOX.z0).toFixed(1)}), 0.0);
@@ -45,12 +46,12 @@ function vTable(n) {
 }
 
 /** Rows along x: every few centimetres round the barrel, metres apart far away. */
-function xTable(quality) {
+function xTable(quality, ahead) {
   const rows = [];
   let x = EDGE.x0;
   while (x < EDGE.x1) {
     rows.push(x);
-    const far = Math.max(0, x < -34 ? -34 - x : x - 16);
+    const far = Math.max(0, x < -34 ? -34 - x : x - ahead);
     x += (0.105 + far * 0.022) / quality;
   }
   rows.push(EDGE.x1);
@@ -58,7 +59,7 @@ function xTable(quality) {
 }
 
 export function bakeSheet(quality = 1) {
-  const NV = Math.round(460 * quality), xs = xTable(quality), NX = xs.length, vs = vTable(NV);
+  const NV = Math.round(460 * quality), xs = xTable(quality, 16), NX = xs.length, vs = vTable(NV);
   const pos = new Float32Array(NV * NX * 4), nrm = new Float32Array(NV * NX * 4);
   let tip = 0;
   while (vs[tip] < 18) tip++;
@@ -102,7 +103,16 @@ export function bakeSheet(quality = 1) {
     t.needsUpdate = true;
     return t;
   };
-  return { NV, NX, xs, vs, tip, pos: tex(pos), nrm: tex(nrm), posData: pos };
+  // which row holds a given stage of breaking
+  const LUT = 4096, lut = new Float32Array(LUT * 4);
+  for (let i = 0, k = 0; i < LUT; i++) {
+    const s = EDGE.x0 + ((EDGE.x1 - EDGE.x0) * i) / (LUT - 1);
+    while (k < NX - 2 && xs[k + 1] < s) k++;
+    lut[i * 4] = k + Math.min(1, Math.max(0, (s - xs[k]) / (xs[k + 1] - xs[k])));
+  }
+  const rows = new THREE.DataTexture(lut, LUT, 1, THREE.RGBAFormat, THREE.FloatType);
+  rows.needsUpdate = true;
+  return { NV, NX, xs: xTable(quality, 32), rows, vs, tip, pos: tex(pos), nrm: tex(nrm), posData: pos };
 }
 
 /** The lip's edge and the crest as a function of x, for the spray: r,g = edge z,y  b,a = crest z,y. */

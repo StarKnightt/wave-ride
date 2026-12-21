@@ -80,6 +80,10 @@ Fixes after round 2 have not been judged by a critic yet.
 
 ## Where it stands
 
-Wave stage done, WAVE-CHECK.md written. **Next step: wait for WAVE-GO.txt, read it, follow its notes, then build the rest**
-in this order: board and wake, camera (lens distortion, drops, shake), dolphins inside the wall, the film, the ride and the
-wipeout, sound, page and star-toast, README, critic rounds 3 and 4, RENDER-READY.md, wait for GO.txt.
+WAVE-GO.txt received (22 December, notes in it). Built since: the wave bends over time (`src/wave/warp.js`), dolphins inside the wall
+(`src/life/`), the board with its wake and spray, the film (`src/film/film.js`, 50 s, a pure function of time), the lens (`src/post/post.js`).
+Look at any moment: `node tools/film.mjs --name x --t 0.6,20,36 --size 1920x1080`.
+
+**Next step, in this order:** the ride and the wipeout (`src/ride/`), sound (`src/audio/`), page with star-toast and ?hud=0, README and
+.github/workflows/pages.yml, record tool, critic rounds 3 and 4 (a separate agent, with strips of 6-8 frames per shot), world-check,
+frame times, RENDER-READY.md, then wait for GO.txt. Never push.

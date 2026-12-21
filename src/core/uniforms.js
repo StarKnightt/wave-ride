@@ -7,6 +7,17 @@ export const U = {
   camPos: uniform(new THREE.Vector3(0, 2, 0)),
   /** how far the frame has travelled over the reef: x along it, y toward the beach */
   drift: uniform(new THREE.Vector2()),
+  /** how the baked wave is bent at this moment, see wave/warp.js */
+  warp: uniform(new THREE.Matrix4()),
+  /** where the board lies (xyz) and how much it calms the chop round it (w) */
+  board: uniform(new THREE.Vector4(0, -50, 0, 0)),
+  /** dolphins: how many, how far off; and the camera that draws them */
+  pod: uniform(new THREE.Vector4()),
+  podA: uniform(new THREE.Matrix4()),
+  podB: uniform(new THREE.Matrix4()),
+  /** the wake: label of the board along the crest, and whether there is one */
+  track: uniform(new THREE.Vector2()),
+  viewProj: uniform(new THREE.Matrix4()),
   waveAmp: uniform(new THREE.Vector3(0.50, 0.95, 1.05)),
   /** the breath of the barrel: 0 calm, 1 a full blast of spray out of the tube */
   spit: uniform(0.05),
