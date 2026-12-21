@@ -13,7 +13,7 @@ export const RUN = [9.0, 7.5];
 
 export const ENV = {
   sunCol: [5.5, 5.15, 4.55],
-  zenith: [0.06, 0.19, 0.50],
+  zenith: [0.045, 0.21, 0.50],
   horizon: [0.62, 0.90, 1.10],
   glow: [0.95, 0.92, 0.86],
   skyAmb: [0.34, 0.52, 0.78],

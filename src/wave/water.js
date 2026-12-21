@@ -14,8 +14,8 @@ export const fieldLib = wgslFn(/* wgsl */`
 fn fieldAnchor() -> f32 { return 0.0; }
 ${FIELD_WGSL}
 // what clear reef water takes out of light, per metre
-const KSUN = vec3f(0.32, 0.098, 0.076);
-const KABS = vec3f(0.33, 0.105, 0.080);
+const KSUN = vec3f(0.225, 0.088, 0.080);
+const KABS = vec3f(0.235, 0.096, 0.086);
 // sunlight on a white card facing the sun
 const SUNWHITE = SUNCOL * 0.36;
 fn sunThrough(f: vec4f) -> vec3f { return exp(-KSUN * f.g); }
@@ -120,7 +120,14 @@ fn phaseOf(mu: f32) -> f32 {
   return 0.55 + 0.45 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5);
 }
 // what the open sea looks like from a distance, for rays that leave the wave
-fn seaFrom(d: vec3f) -> vec3f { return mix(vec3f(0.05, 0.30, 0.38), atmos(vec3f(d.x, 0.0, d.z)), exp(d.y * 16.0)); }
+fn seaFrom(d: vec3f) -> vec3f { return mix(vec3f(0.05, 0.30, 0.38), atmos(vec3f(d.x, 0.0, d.z)), exp(min(d.y, 0.0) * 16.0)); }
+// the sky in a ripple. A ripple that would mirror something below the horizon mirrors more water, not a second sky
+fn skyIn(R: vec3f, lift: f32, rough: f32, dome: texture_2d<f32>, ssky: sampler) -> vec3f {
+  let y = R.y + lift;
+  let up = 0.5 * (y + sqrt(y * y + 0.012)) + 0.03;
+  let sky = skyWithClouds(normalize(vec3f(R.x, up, R.z)), dome, ssky, rough * 10.0 + 4.6).rgb;
+  return mix(sky, vec3f(0.05, 0.26, 0.33), 0.75 * smoothstep(0.10, -0.25, y));
+}
 
 // Light coming up out of the water along the bent ray.
 fn body(P: vec3f, rd: vec3f, seed: f32, steps: i32, drift: vec2f, time: f32, inWave: f32,
@@ -129,7 +136,7 @@ fn body(P: vec3f, rd: vec3f, seed: f32, steps: i32, drift: vec2f, time: f32, inW
   var C = vec3f(0.0);
   let ph = phaseOf(dot(rd, SUN));
   let turb = cloudy(P) + murk;
-  let sca = vec3f(0.029, 0.050, 0.054) * turb + vec3f(0.0008, 0.0035, 0.0085);
+  let sca = vec3f(0.0235, 0.034, 0.0335) * turb + vec3f(0.0008, 0.0050, 0.0150);
   let ext = KABS + sca * 0.75;
   let depth = bedDepth(P);
   if (inWave < 0.5) {
@@ -167,7 +174,8 @@ fn body(P: vec3f, rd: vec3f, seed: f32, steps: i32, drift: vec2f, time: f32, inW
       C += T * src * sca / ext * (1.0 - exp(-ext * dt));
       T *= exp(-ext * dt);
       var beyond = seaFrom(rd);
-      if (rd.y > 0.0) { beyond = skyWithClouds(rd, dome, ssky, 3.5).rgb; }
+      let up = smoothstep(-0.10, 0.16, rd.y);
+      if (up > 0.0) { beyond = mix(beyond, skyWithClouds(normalize(vec3f(rd.x, max(rd.y, 0.02) + 0.06, rd.z)), dome, ssky, 4.5).rgb * vec3f(0.80, 0.92, 0.98), up); }
       return C + T * beyond * 0.8;
     }
     let dt = t - before;
@@ -182,7 +190,7 @@ fn body(P: vec3f, rd: vec3f, seed: f32, steps: i32, drift: vec2f, time: f32, inW
     }
     // sunlight inside the water hangs in shafts under the ripples it came in by
     let sq = p.xz - SUN.xz / SUN.y * p.y + drift;
-    let shaft = mix(1.0, textureSampleLevel(cau, sr, sq * 0.062 + time * 0.01, 1.0 + seed).r, 0.5 * exp(-t * 0.06));
+    let shaft = mix(1.0, textureSampleLevel(cau, sr, sq * 0.062 + time * 0.01, 1.0 + seed).r, 0.62 * exp(-t * 0.05));
     let src = SUNWHITE * sunThrough(f) * ph * shaft + SKYAMB * f.b;
     let e = exp(-ext * dt);
     C += T * src * sca / ext * (1.0 - e);
@@ -204,16 +212,18 @@ fn mirrored(P: vec3f, R0: vec3f, steps: i32, rough: f32, field: texture_3d<f32>,
     let p = P + R * t;
     if (p.y > 8.6 || p.x > 58.0 || p.z > 14.0) { break; }
     let f = fieldAt(field, sf, p);
-    if (f.r < 0.04 && t > 0.6) {
+    // an upward ray cannot strike the flat it left from, only what stands above it
+    let floor0 = 1.0 - smoothstep(0.3, 1.3, p.y);
+    if (f.r < 0.04 && t > 0.6 && floor0 <= 0.0) {
       near = p;
       clear = 0.0;
       break;
     }
     // a near miss is half a hit, so what it mirrors has no hard outline
-    let miss = clamp((f.r - 0.03) / (0.10 * t + 0.05), 0.0, 1.0);
-    if (miss < clear && t > 1.4 && f.r < last) { clear = miss; near = p; }
+    let miss = max(clamp((f.r - 0.03) / (0.10 * t + 0.05), 0.0, 1.0), floor0);
+    if (miss < clear && t > 0.9 && (f.r < last || f.r < 0.0)) { clear = miss; near = p; }
     last = f.r;
-    t += max(f.r * 0.92, 0.16 + t * 0.03);
+    t += max(f.r * 0.92, 0.2 + t * 0.05);
   }
   var wall = vec3f(0.0);
   if (clear < 1.0) {
@@ -222,9 +232,7 @@ fn mirrored(P: vec3f, R0: vec3f, steps: i32, rough: f32, field: texture_3d<f32>,
     wall = mix(glow(f) * 1.15, vec3f(0.8, 0.86, 0.88) * (SUNWHITE * sunThrough(f) * 0.6 + SKYAMB * f.b), foam);
     if (clear <= 0.0) { return wall; }
   }
-  R.y = abs(R.y) + 0.01;
-  R = normalize(R);
-  return mix(wall, skyWithClouds(R, dome, ssky, rough * 16.0 + 0.5).rgb, clear * clear * (3.0 - 2.0 * clear));
+  return mix(wall, skyIn(R, 0.0, rough, dome, ssky), clear * clear * (3.0 - 2.0 * clear));
 }
 
 // White water is lit like fresh snow: bright, soft, blue where it turns from the sun, and lit from inside.
@@ -271,7 +279,10 @@ fn skinAt(lab: vec2f, gx: vec2f, gy: vec2f, L: vec3f, amp: vec3f, taut: f32, tim
   let sb = vec2f(1.0 / 2.7, 1.0 / 7.3);
   let ka = textureSampleGrad(silk, sr, lab * sa, gx * sa * 1.7, gy * sa * 1.7);
   let kb = textureSampleGrad(silk, sr, lab * sb + 0.37, gx * sb * 1.7, gy * sb * 1.7);
-  let ribs = ka.xy * sa * 0.115 + kb.xy * sb * 0.026;
+  // and the slow heave of the whole wall under them
+  let sc = vec2f(1.0 / 19.0, 1.0 / 41.0);
+  let kc = textureSampleGrad(silk, sr, lab * sc + 0.61, gx * sc * 6.0, gy * sc * 6.0);
+  let ribs = ka.xy * sa * 0.125 + kb.xy * sb * 0.030 + kc.xy * sc * 0.27;
   o.slope = chop * mix(1.0, 0.34, taut) + ribs * mix(0.12, 1.0, taut);
   o.rib = ka.z;
   o.threads = ka.w * 0.6 + kb.w * 0.4;
@@ -328,7 +339,7 @@ fn sheetFrag(P: vec3f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f, cam: vec3f, t
   let white = c0.w;
   let away = abs(edge);
   // the torn edge of the lip whitens as it falls
-  let fringe = exp(-away / (0.12 + 1.5 * age * age)) * smoothstep(5.0, -1.0, x);
+  let fringe = exp(-away / (0.18 + 1.9 * age * age)) * smoothstep(5.0, -1.0, x);
   // its outside turns to a white waterfall, thread by thread
   let fall = smoothstep(18.0, 19.0, v) * (1.0 - smoothstep(22.6, 25.0, v)) * smoothstep(0.0, -11.0, x) * mix(0.58, 0.92, smoothstep(22.0, 18.4, v) * smoothstep(-3.0, -10.0, x));
   let crest = smoothstep(17.0, 19.0, v) * (1.0 - smoothstep(24.0, 25.6, v)) * smoothstep(17.0, 4.0, x) * 0.32;
@@ -353,7 +364,10 @@ fn sheetFrag(P: vec3f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f, cam: vec3f, t
   var slope = k.slope;
   var N = normalize(Ng - ex * slope.x - ea * slope.y);
   var NoV = dot(N, V);
-  if (NoV < 0.03) { N = normalize(N + V * (0.03 - NoV)); NoV = max(dot(N, V), 0.03); }
+  // ripples hide the sides that face away: lean what is left toward the eye, gently, so no outline is drawn
+  let seenV = 0.5 * (NoV + sqrt(NoV * NoV + 0.045));
+  N = normalize(N + V * (seenV - NoV));
+  NoV = clamp(dot(N, V), 0.03, 1.0);
   let foot2 = max(length(gxI), length(gyI));
   let rough = clamp(0.035 + foot2 * 0.35, 0.035, 0.30);
 
@@ -382,7 +396,7 @@ fn sheetFrag(P: vec3f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f, cam: vec3f, t
 
   // --- foam on top ---
   let threadsLevel = 1.0 - inthreads;
-  let tp = k.threads * 0.72 + k.lace2.r * 0.16 + k.lace2.a * 0.12;
+  let tp = k.threads * 0.86 + k.lace2.r * 0.04 + k.lace2.a * 0.10;
   let cThreads = smoothstep(threadsLevel - 0.14, threadsLevel + 0.26, tp) * smoothstep(0.02, 0.14, inthreads);
   let lp = k.lace.r * 0.62 + k.lace2.r * 0.24 + k.lace.g * 0.12;
   let lacedLevel = 1.02 - laced;
@@ -455,14 +469,15 @@ fn seaFrag(P: vec3f, base: vec2f, cam: vec3f, time: f32, drift: vec2f, L: vec3f,
   let k = skinAt(lab, gx, gy, L, amp, 0.0, time, s0, s1, s2, silk, froth, sr);
   var N = normalize(vec3f(-k.slope.x, 1.0, -k.slope.y));
   var NoV = dot(N, V);
-  if (NoV < 0.02) { N = normalize(N + V * (0.02 - NoV)); NoV = max(dot(N, V), 0.02); }
+  let seenV = 0.5 * (NoV + sqrt(NoV * NoV + 0.03));
+  N = normalize(N + V * (seenV - NoV));
+  NoV = clamp(dot(N, V), 0.02, 1.0);
   let foot = max(length(gx), length(gy));
   let rough = clamp(0.04 + foot * 0.2 + 0.1 * smoothstep(60.0, 900.0, dist), 0.04, 0.34);
   let F = 0.02 + 0.98 * pow(1.0 - NoV, 5.0) / (1.0 + rough * 5.0);
   let under = body(P, refract(-V, N, 0.75), clamp(log2(foot * 30.0), 0.0, 5.0), 4, drift, time, 0.0, field, sf, cau, nz, sr, dome, ssky, 0.0);
   var R = reflect(-V, N);
-  R.y = abs(R.y) + 0.02 + 0.10 * smoothstep(100.0, 900.0, dist);
-  let refl = skyWithClouds(normalize(R), dome, ssky, rough * 16.0 + 0.5).rgb;
+  let refl = skyIn(R, 0.02 + 0.12 * smoothstep(100.0, 900.0, dist), rough, dome, ssky);
   var colour = mix(under, refl, F);
   let H = normalize(V + SUN);
   let Fh = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0);

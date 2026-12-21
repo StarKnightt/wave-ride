@@ -153,6 +153,7 @@ fn sprayGen(p: vec2f, size: vec2f) -> vec4f {
     } }
   }
   let mist = edge * edge * smoothstep(0.4, 0.8, f) * 0.25;
+  drops *= smoothstep(0.42, 0.60, f + (1.0 - r) * 0.30);
   return vec4f(clamp(drops + mist, 0.0, 1.0) * (1.0 - smoothstep(0.88, 0.99, r)), 0.7, drops, 1.0);
 }
 `, [lib]);

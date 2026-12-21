@@ -41,8 +41,10 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
     let age = clamp((3.0 - x0) / 13.0, 0.0, 1.0);
     P = vec3f(x0, e.y, e.x) + vec3f(0.0, (r2.x - 0.4) * 0.5, (r2.y - 0.6) * 0.5);
     vel = vec3f((r3.x - 0.5) * 2.0, 1.2 - 8.5 * age + (r3.y - 0.4) * 3.4, RUN.y + 5.0 + (r2.x - 0.5) * 3.0);
-    size = 0.10 + 0.34 * r4.x * r4.x;
+    size = 0.10 + 0.36 * r4.x * r4.x;
     pic = 4.0 + floor(r4.y * 3.99);
+    // and the mist that goes with them
+    if (r2.x > 0.72) { pic = floor(r4.y * 3.99); size = (0.25 + 0.55 * r4.x) * (0.4 + age) * (0.6 + u); alpha *= 0.62; }
     alpha = 0.95 * smoothstep(0.0, 0.12, u) * (1.0 - smoothstep(0.6, 1.0, u)) * smoothstep(0.0, 0.25, age + 0.1);
   } else if (kind == 1.0) {
     // the burst where it lands
@@ -130,13 +132,15 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
   }
   if (alpha < 0.004) { sx = 0.0; sy = 0.0; }
   let W = P + right * corner.x * sx + up * corner.y * sy;
+  // drawn a little nearer than it is, at the same apparent size, so the water behind never slices through the picture
+  let nearer = 1.0 - select(0.0, min(size * 1.3, dist * 0.4), pic > 3.5) / max(dist, 1e-3);
   let mu = dot(-V, SUN);
   let light = 1.2 * SUNWHITE * sunThrough(f) * (0.62 + 0.75 * pow(max(mu, 0.0), 5.0)) + SKYAMB * f.b * 0.72 + vec3f(0.02, 0.06, 0.07) * f.b;
   let cell = vec2f(pic - floor(pic / 4.0) * 4.0, floor(pic / 4.0));
   let uv = (cell + clamp(corner.xy * 0.5 + 0.5, vec2f(0.004), vec2f(0.996))) / vec2f(4.0, 2.0);
   // which way the sun lies across the picture, to shade its lumps
   let side = vec2f(dot(SUN, right), dot(SUN, up));
-  return mat4x4f(vec4f(W, 1.0), vec4f(light, alpha), vec4f(uv, side), vec4f(dist, 0.0, 0.0, 0.0));
+  return mat4x4f(vec4f(cam + (W - cam) * nearer, 1.0), vec4f(light, alpha), vec4f(uv, side), vec4f(dist, 0.0, 0.0, 0.0));
 }
 fn fhash(p: vec2f) -> vec2f {
   var q = fract(vec3f(p.xyx) * vec3f(0.1031, 0.1030, 0.0973));
@@ -152,10 +156,12 @@ fn lipAt(lip: texture_2d<f32>, x: f32) -> vec4f {
 const col = (i) => wgslFn(`fn sprayCol${i}(m: mat4x4f) -> vec4f { return m[${i}]; }`);
 
 const sprayFrag = wgslFn(/* wgsl */`
-fn sprayFrag(P: vec3f, cam: vec3f, light: vec4f, uv: vec4f, atlas: texture_2d<f32>, s: sampler) -> vec4f {
+fn sprayFrag(P: vec3f, cam: vec3f, light: vec4f, uv: vec4f, atlas: texture_2d<f32>, s: sampler, field: texture_3d<f32>, sf: sampler, soft: f32) -> vec4f {
   let c = textureSample(atlas, s, uv.xy);
   let d = textureSample(atlas, s, uv.xy + uv.zw * vec2f(0.012, 0.024));
-  let a = clamp(c.r * light.a, 0.0, 1.0);
+  var a = clamp(c.r * light.a, 0.0, 1.0);
+  // clouds thin out where they touch the water instead of being cut by it
+  if (uv.y < 0.5) { a *= smoothstep(-0.03, soft, fieldAt(field, sf, P).r); }
   // thinner toward the sun means lit, thicker means in its own shade
   let shade = clamp(0.92 + (c.r - d.r) * 1.6 + (c.g - 0.5) * 0.7, 0.35, 1.4);
   let colour = aerial(light.rgb * mix(vec3f(shade * shade, shade, sqrt(shade)), vec3f(shade), 0.55) * vec3f(0.95, 0.975, 0.98), cam, P);
@@ -164,7 +170,7 @@ fn sprayFrag(P: vec3f, cam: vec3f, light: vec4f, uv: vec4f, atlas: texture_2d<f3
 `, [fieldLib]);
 
 /** [kind, how many] */
-const KINDS = [[2, 1800], [3, 2600], [1, 3600], [5, 1600], [0, 3000], [4, 700]];
+const KINDS = [[2, 1800], [3, 2600], [1, 3600], [5, 1600], [0, 4600], [4, 700]];
 
 export class Spray {
   constructor({ lip, field, atlas }) {
@@ -182,7 +188,7 @@ export class Spray {
       const mat = new THREE.NodeMaterial();
       mat.side = THREE.DoubleSide;
       mat.positionNode = vec3(c[0].xyz);
-      mat.fragmentNode = sprayFrag({ P: varying(vec3(c[0].xyz), 'vP' + kind), cam: U.camPos, light: varying(c[1], 'vL' + kind), uv: varying(c[2], 'vU' + kind), atlas: tex, s: sampler(tex) });
+      mat.fragmentNode = sprayFrag({ P: varying(vec3(c[0].xyz), 'vP' + kind), cam: U.camPos, light: varying(c[1], 'vL' + kind), uv: varying(c[2], 'vU' + kind), atlas: tex, s: sampler(tex), field: field3, sf: sampler(field3), soft: float(kind === 2 || kind === 3 ? 0.12 : 0.3) });
       mat.transparent = true;
       mat.depthWrite = false;
       mat.blending = THREE.CustomBlending;

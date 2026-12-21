@@ -80,8 +80,8 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
   let hue = min(col / l0 * aces(vec3f(l0 * 1.5)).g, vec3f(1.0));
   col = mix(mix(film, hue, 0.45), vec3f(1.0), smoothstep(5.0, 40.0, l0));
   let l = dot(col, vec3f(0.2126, 0.7152, 0.0722));
-  col = clamp(mix(vec3f(l), col, 1.08), vec3f(0.0), vec3f(1.0));
-  col = mix(col, col * col * (3.0 - 2.0 * col), 0.18);
+  col = clamp(mix(vec3f(l), col, 0.90), vec3f(0.0), vec3f(1.0));
+  col = mix(col, col * col * (3.0 - 2.0 * col), 0.58);
   var srgb = select(1.055 * pow(col, vec3f(1.0 / 2.4)) - 0.055, col * 12.92, col <= vec3f(0.0031308));
   // half a level of noise, only so the sky does not band
   let n = fract(sin(dot(p + vec2f(fract(time * 7.31) * 311.0, fract(time * 3.17) * 173.0), vec2f(12.9898, 78.233))) * 43758.5453);

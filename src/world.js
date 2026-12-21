@@ -11,6 +11,7 @@ import { OceanSim } from './ocean/sim.js';
 import { bakeSheet, bakeField, bakeLip } from './wave/field.js';
 import { Water } from './wave/water.js';
 import { Spray } from './fx/spray.js';
+import { Island } from './world/island.js';
 
 export class World {
   constructor(renderer) {
@@ -35,7 +36,8 @@ export class World {
     const field = bakeField();
     this.water = new Water({ sheet, field, sim: this.sim, sky: this.sky, shape: noise3.shape, silk, froth, caustics, noise2D });
     this.spray = new Spray({ lip, field, atlas });
-    this.scene.add(this.sky.mesh, this.water.sea, this.water.wave, this.spray.group);
+    this.island = new Island(noise2D);
+    this.scene.add(this.sky.mesh, this.island.mesh, this.water.sea, this.water.wave, this.spray.group);
     progress(0.9, 'filling the barrel'); await breathe();
   }
 
@@ -46,5 +48,6 @@ export class World {
     this.sim.update(time);
     this.sky.update(camera);
     this.water.update(camera);
+    this.island.update();
   }
 }
