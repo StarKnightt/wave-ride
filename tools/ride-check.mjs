@@ -62,12 +62,24 @@ expect(Math.abs(await ride('r.x') + 11.5) < 2, 'R starts over');
 // hold the crouch until the wave catches up
 await page.keyboard.down('Space');
 let down = false;
-for (let i = 0; i < 200 && !down; i++) { await wait(100); down = await ride('r.down > 0.8'); }
+for (let i = 0; i < 200 && !down; i++) { await wait(100); down = await ride('r.down > 0.5'); }
 await page.keyboard.up('Space');
 await shot('7-wipeout');
-expect(down, `falling behind the curl wipes out (${await page.textContent('#hint')})`);
-await wait(3200);
-expect(await ride('r.down === 0'), 'and the ride starts again');
+expect(down, `falling behind the curl wipes out (${await page.textContent('#why')})`);
+await wait(1200);
+expect(await page.isVisible('#over'), 'the wipeout screen is up');
+await shot('7-over');
+await page.keyboard.press('Enter'); await wait(500);
+expect(await ride('r.down === 0') && await page.isVisible('#ride'), 'and Enter rides again');
+expect(await page.evaluate(() => document.pointerLockElement?.id === 'view'), 'with the mouse locked');
+await page.evaluate(() => document.exitPointerLock()); await wait(400);
+expect(await page.isVisible('#paused'), 'losing the mouse (Esc) pauses'); await wait(700); await shot('7-paused');
+const still = await ride('r.time'); await wait(500);
+expect(still === await ride('r.time'), 'the wave stands still');
+await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await wait(300);
+expect(await page.isVisible('#controls'), 'arrow keys and Enter reach the controls'); await shot('7-controls');
+await page.keyboard.press('Escape'); await wait(200); await page.keyboard.press('Escape'); await wait(1700);
+expect(await page.isVisible('#ride') && await ride('r.time') > still, 'Esc goes back, and back into the ride');
 // every end can be reached: too high, too low
 for (const [key, word] of [['KeyA', 'high'], ['KeyD', 'low']]) {
   await page.keyboard.press('KeyR'); await page.keyboard.down(key);

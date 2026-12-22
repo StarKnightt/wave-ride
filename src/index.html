@@ -25,16 +25,60 @@
   .shade { text-shadow: 0 1px 14px rgba(3, 44, 58, .6), 0 1px 2px rgba(3, 44, 58, .45); }
   .row { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
 
-  #loading { background: linear-gradient(#2f86c4, #7cc4dd 38%, #35b3bd 40%, #0f7f96 72%, #0b6478); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 9vh; }
-  #loading .bar { width: min(260px, 60vw); height: 2px; background: rgba(255, 255, 255, .3); border-radius: 2px; overflow: hidden; }
-  #loading .bar i { display: block; height: 100%; background: #fff; transform: scaleX(0); transform-origin: left; transition: transform .25s; }
-  #loading p { margin: 12px 0 0; }
+  /* the title is a hole in the cover, and the water rises behind it. Everything that moves is a transform, so it keeps
+     flowing while the page is busy building the sea */
+  #loading { overflow: hidden; background: #2c7f91; transition: opacity 1s ease; }
+  #loading.gone { opacity: 0; } #loading.gone * { animation-play-state: paused; } #loading p { transition: opacity .12s; } #loading.gone p { opacity: 0; }
+  #tide { position: absolute; overflow: hidden; }
+  #tide .level { position: absolute; inset: 0; transform: translateY(104%); transition: transform 1.5s cubic-bezier(.3, .1, .2, 1); }
+  #tide .level i { position: absolute; left: 0; top: -42px; width: calc(100% + 840px); height: 44px; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'420'%20height%3D'44'%20viewBox%3D'0%200%20420%2044'%20preserveAspectRatio%3D'none'%3E%3Cpath%20d%3D'M0%2026%20C70%2026%2070%204%20140%206%20C230%209%20235%2034%20320%2033%20C370%2032%20380%2026%20420%2026%20V44%20H0%20Z'%20fill%3D'%23f4fbfb'%2F%3E%3C%2Fsvg%3E") repeat-x 0 0 / 420px 44px; animation: run 2.6s linear infinite; }
+  #tide .level i + i { opacity: .45; top: -52px; height: 54px; background-size: 420px 54px; animation: run 4.3s linear infinite reverse; }
+  #tide .level b { position: absolute; left: 0; right: 0; top: 0; height: 130%; background: #f4fbfb; }
+  @keyframes run { to { transform: translateX(-420px); } }
+  #cover { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #cover text { font: 800 100px "Avenir Next", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+  #sun { position: absolute; width: 120vmax; height: 120vmax; right: -50vmax; top: -72vmax; border-radius: 50%; background: radial-gradient(closest-side, rgba(170, 240, 240, .34), rgba(120, 220, 230, .12) 46%, transparent); animation: drift 9s ease-in-out infinite alternate; }
+  /* the sea behind, coming up slowly over the whole screen */
+  #sea { position: absolute; inset: 0; transform: translateY(72%); transition: transform 2.4s cubic-bezier(.3, .1, .2, 1); }
+  #sea i { position: absolute; left: 0; right: 0; height: 130vh; }
+  #sea i::before { content: ""; position: absolute; left: 0; top: 0; width: calc(100% + 1600px); height: 160px; background: repeat-x 0 0 / 1600px 160px; animation: roll 19s linear infinite; }
+  #sea i::after { content: ""; position: absolute; left: 0; right: 0; top: 159px; bottom: 0; }
+  #sea i:nth-child(1) { top: 0vh; opacity: .13; } #sea i:nth-child(1)::before { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'1600'%20height%3D'160'%20viewBox%3D'0%200%201600%20160'%20preserveAspectRatio%3D'none'%3E%3Cpath%20d%3D'M0%2090%20C220%2090%20330%2014%20560%2020%20C760%2026%20800%20122%201060%20118%20C1290%20114%201390%2090%201600%2090%20V161%20H0%20Z'%20fill%3D'rgb(120%2C222%2C230)'%2F%3E%3C%2Fsvg%3E"); animation-duration: 19s; animation-direction: normal; } #sea i:nth-child(1)::after { background: linear-gradient(rgb(120,222,230), transparent 70vh); }
+  #sea i:nth-child(2) { top: 9vh; opacity: .15; } #sea i:nth-child(2)::before { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'1600'%20height%3D'160'%20viewBox%3D'0%200%201600%20160'%20preserveAspectRatio%3D'none'%3E%3Cpath%20d%3D'M0%2070%20C260%2070%20380%20130%20640%20122%20C880%20114%20960%2026%201200%2032%20C1400%2038%201450%2070%201600%2070%20V161%20H0%20Z'%20fill%3D'rgb(130%2C230%2C226)'%2F%3E%3C%2Fsvg%3E"); animation-duration: 13s; animation-direction: reverse; } #sea i:nth-child(2)::after { background: linear-gradient(rgb(130,230,226), transparent 70vh); }
+  #sea i:nth-child(3) { top: 18vh; opacity: .17; } #sea i:nth-child(3)::before { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'1600'%20height%3D'160'%20viewBox%3D'0%200%201600%20160'%20preserveAspectRatio%3D'none'%3E%3Cpath%20d%3D'M0%2080%20C200%2080%20300%2030%20520%2038%20C760%2046%20820%20126%201080%20116%20C1300%20108%201400%2080%201600%2080%20V161%20H0%20Z'%20fill%3D'rgb(190%2C246%2C240)'%2F%3E%3C%2Fsvg%3E"); animation-duration: 9s; animation-direction: normal; } #sea i:nth-child(3)::after { background: linear-gradient(rgb(190,246,240), transparent 70vh); }
+  @keyframes roll { to { transform: translateX(-1600px); } }
+  @keyframes drift { to { transform: translate(-9vmax, 5vmax) scale(1.12); } }
+  #loading p { position: absolute; margin: 0; font-size: 16px; display: flex; gap: 14px; align-items: baseline; }
+  #loading p b { font: 750 26px/1 "Avenir Next", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.03em; font-variant-numeric: tabular-nums; min-width: 62px; }
 
-  #start { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; padding: 0 clamp(24px, 5vw, 84px) clamp(28px, 7vh, 76px); background: linear-gradient(transparent 50%, rgba(4, 58, 74, .5)); }
-  h1 { margin: 0 0 0 -.05em; font: 800 clamp(56px, 11vw, 168px)/.84 "Avenir Next", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.055em; }
-  #start p { margin: 18px 0 24px; font-size: 16px; max-width: 46ch; }
-  #play { font-size: 16px; padding: 0 28px; min-height: 52px; display: flex; align-items: center; gap: 10px; }
-  #take { min-height: 52px; }
+  h1, h2 { margin: 0; font: 800 clamp(64px, 11.5vw, 190px)/.8 "Avenir Next", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.055em; }
+  .side { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 5vh clamp(28px, 6vw, 110px); background: linear-gradient(90deg, rgba(2, 38, 50, .72), rgba(2, 38, 50, .34) 34%, transparent 62%); }
+  .side h1 { margin-left: -.05em; } .side h2 { font-size: clamp(52px, 7vw, 116px); }
+  .side p { margin: 22px 0 0; font-size: 16px; max-width: 40ch; }
+  .menu { display: flex; flex-direction: column; align-items: flex-start; margin-top: clamp(22px, 5vh, 54px); }
+  .menu button { position: relative; min-height: 0; padding: 7px 0; border: 0; border-radius: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; font: 700 clamp(24px, 2.3vw, 36px)/1.15 "Avenir Next", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.02em; text-shadow: inherit; opacity: .66; transition: transform .16s cubic-bezier(.2, .8, .2, 1), opacity .16s; }
+  .menu button::before { content: ""; position: absolute; left: -26px; top: 50%; width: 14px; height: 14px; margin-top: -6px; background: #ff7a3d; clip-path: polygon(0 0, 100% 50%, 0 100%); opacity: 0; }
+  .menu button:hover { background: none; } .menu button:active { transform: translateX(26px) scale(.98); }
+  .menu button:focus { opacity: 1; transform: translateX(26px); outline: none; } .menu button:focus::before { opacity: 1; }
+  .foot { position: fixed; right: clamp(20px, 3vw, 44px); bottom: 24px; text-align: right; margin: 0; }
+  #best b { display: block; font: 750 44px/1.05 "Avenir Next", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.04em; }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 12px 24px; margin: 34px 0 0; font-size: 17px; align-items: center; }
+  .keys dt { display: flex; gap: 6px; } .keys dd { margin: 0; }
+  kbd { min-width: 34px; box-sizing: border-box; padding: 6px 10px; border: 1px solid rgba(244, 251, 251, .5); border-bottom-width: 3px; border-radius: 7px; background: var(--glass); font: inherit; font-size: 14px; font-weight: 650; text-align: center; }
+  canvas#view { transition: filter .25s; }
+  [data-screen="over"] canvas#view { filter: grayscale(.92) contrast(1.12) brightness(.6); }
+  [data-screen="paused"] canvas#view, [data-screen="controls"] canvas#view { filter: brightness(.72) saturate(.8); }
+
+  #over { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  #over .band { width: 100%; padding: 4vh 0 4.4vh; background: linear-gradient(90deg, transparent, rgba(2, 22, 30, .74) 22%, rgba(2, 22, 30, .74) 78%, transparent); animation: band .45s cubic-bezier(.2, .8, .2, 1) both; }
+  #over h2 { will-change: transform; font-size: clamp(76px, 15vw, 250px); font-weight: 900; font-style: italic; text-transform: uppercase; color: #ff7a3d; text-shadow: 0 4px 0 rgba(2, 22, 30, .55); animation: slam .5s cubic-bezier(.16, 1.1, .3, 1) both; }
+  #over p { margin: 26px 0 0; font-size: 20px; }
+  #over .score { display: flex; gap: 56px; justify-content: center; margin-top: 30px; } #over .score div { font-size: 14px; } #over .score b { display: block; font: 750 44px/1.1 "Avenir Next", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.04em; }
+  #over #fresh { color: #ffd29a; font-weight: 700; }
+  #over .menu { align-items: center; margin-top: 3.4vh; } #over .menu button:focus { transform: scale(1.06); }
+  [data-screen="over"] canvas#view { animation: sink 7s cubic-bezier(.2, .6, .3, 1) both; } @keyframes sink { to { transform: scale(1.07); } }
+  @keyframes slam { from { transform: scale(1.7); opacity: 0; } }
+  @keyframes band { from { transform: scaleY(.2); opacity: 0; } }
 
   #film { display: flex; align-items: flex-end; padding: 0 18px 16px; transition: opacity .5s; }
   #film.idle { opacity: 0; }
@@ -49,7 +93,8 @@
   #hint { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 8px 18px; text-align: center; border-radius: 20px; background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: opacity .6s; }
   #hint.gone { opacity: 0; }
   #hint b { font-weight: 650; }
-  #look span { opacity: .75; margin-left: 6px; }
+  #look { position: fixed; right: 26px; top: 22px; opacity: 0; transition: opacity .3s; } #look.on { opacity: 1; }
+  #speed { position: fixed; left: 28px; bottom: 18px; } #speed b { display: block; font: 750 58px/1 "Avenir Next", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.04em; font-variant-numeric: tabular-nums; } #speed small { font-size: 13px; }
   #tube { position: fixed; right: 26px; bottom: 18px; text-align: right; opacity: 0; transition: opacity .4s; }
   #tube.on { opacity: 1; }
   #tube b { display: block; font: 750 58px/1 "Avenir Next", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
@@ -63,18 +108,69 @@
 <body>
 <canvas id="view"></canvas>
 
-<div id="loading" class="screen shade">
-  <div class="bar"><i></i></div>
-  <p role="status">stirring the sea</p>
+<div id="loading" class="screen">
+  <div id="tide"><div class="level"><b></b><i></i><i></i></div></div>
+  <svg id="cover" aria-hidden="true">
+    <defs>
+      <linearGradient id="deep" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#0e5b70"/><stop offset=".55" stop-color="#0a4659"/><stop offset="1" stop-color="#062f3e"/></linearGradient>
+      <mask id="letters" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect width="100%" height="100%" fill="#fff"/><g fill="#000"></g></mask>
+    </defs>
+    <rect width="100%" height="100%" fill="url(#deep)" mask="url(#letters)"/>
+  </svg>
+  <div id="sun"></div>
+  <div id="sea"><i></i><i></i><i></i></div>
+  <p role="status"><b>0%</b><span>stirring the sea</span></p>
 </div>
 
-<div id="start" class="screen shade" hidden>
-  <h1>wave ride</h1>
-  <p id="about">deep in the barrel, with wild dolphins in the wall beside you. turn your sound on.</p>
-  <div class="row">
-    <button id="play" class="primary"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>play the film</button>
-    <button id="take">ride it yourself</button>
+<div id="start" class="screen shade side" hidden>
+  <h1>wave<br>ride</h1>
+  <p id="about">deep in the barrel, with wild dolphins beside you. turn your sound on.</p>
+  <nav class="menu">
+    <button id="take">ride the wave</button>
+    <button id="play">watch the film</button>
+    <button id="how">controls</button>
+    <button class="mute">sound: on</button>
+  </nav>
+  <p id="best" class="foot" hidden><b></b>your best barrel</p>
+</div>
+
+<div id="controls" class="screen shade side" hidden>
+  <h2>controls</h2>
+  <dl class="keys">
+    <dt><kbd>A</kbd><kbd>D</kbd></dt><dd>carve up and down the face</dd>
+    <dt><kbd>W</kbd></dt><dd>pump for speed when the wave catches up</dd>
+    <dt><kbd>space</kbd></dt><dd>crouch and drop deeper into the barrel</dd>
+    <dt><kbd>mouse</kbd></dt><dd>look around</dd>
+    <dt><kbd>C</kbd></dt><dd>board or drone camera</dd>
+    <dt><kbd>R</kbd></dt><dd>start over</dd>
+    <dt><kbd>M</kbd></dt><dd>sound on and off</dd>
+    <dt><kbd>esc</kbd></dt><dd>pause</dd>
+  </dl>
+  <nav class="menu"><button id="back">back</button></nav>
+</div>
+
+<div id="paused" class="screen shade side" hidden>
+  <h2>paused</h2>
+  <nav class="menu">
+    <button id="resume">keep riding</button>
+    <button id="restart">start over</button>
+    <button id="how2">controls</button>
+    <button class="mute">sound: on</button>
+    <button id="quit">main menu</button>
+  </nav>
+</div>
+
+<div id="over" class="screen shade" hidden>
+  <div class="band">
+    <h2>wipeout</h2>
+    <p id="why"></p>
+    <div class="score"><div><b id="run"></b>in the barrel</div><div><b id="top"></b>your best</div></div>
+    <p id="fresh" hidden>new best</p>
   </div>
+  <nav class="menu">
+    <button id="again">ride again</button>
+    <button id="leave">main menu</button>
+  </nav>
 </div>
 
 <div id="film" class="screen shade" hidden>
@@ -89,12 +185,8 @@
 
 <div id="ride" class="screen shade" hidden>
   <p id="hint"></p>
-  <div class="row">
-    <button id="look">camera<span>pov</span></button>
-    <button id="reset">restart</button>
-    <button id="again">film</button>
-    <button class="round mute" aria-label="sound"></button>
-  </div>
+  <div id="look">camera <span>pov</span></div>
+  <div id="speed" aria-hidden="true"><b>0</b><small>km/h</small></div>
   <div id="tube" aria-hidden="true"><b>0.0</b><small>seconds in the barrel</small></div>
 </div>
 
