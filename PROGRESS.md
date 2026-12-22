@@ -114,13 +114,22 @@ Frame times only count when no game is running on this PC: check `nvidia-smi` fi
 
 **Round 4 was not clean, and no critic has seen the fixes made after it.**
 
+## Last fixes before the render (FINAL-FIX.md, 22 December)
+
+| Asked | What was done |
+| --- | --- |
+| no leaping dolphins | gone, with their splashes and sounds. The carve and two seconds of open sun fill the time |
+| drone about 2.5 s | 5.2 to 7.7 s, seen from farther away, the white water runs out of the frame on the left |
+| sound in sync | `REEL` in src/film/film.js is the cut list. Picture, sound levels and sound events all go through it |
+| every cut checked for jumps | the two cuts inside the tube (12.7 and 26.1 s) looked like hops, so those shots now flow into each other |
+
+The check also found a jump that was there before: the board skipped 3 metres at 41.4 s. Fixed, and the hair-wide gap in the water it had
+been hiding is closed. The dolphins in the wall match the version before in every number. The film is 47.7 s, 2,862 frames.
+
 ## Where it stands
 
-Everything in PROMPT.md up to the render gate is built. WAVE-GO.txt was received on 22 December and its notes were worked through.
-README, Pages workflow and RENDER-READY.md are written. All commits are local, nothing is pushed.
+All commits are local, nothing is pushed.
 
-Last checks (22 December): film 6.9 to 14.9 ms per frame at 1920x1080, ride 10.0 ms average, world-check has no must-fix,
-sound -14.9 LUFS, short recorder tests fine.
-
-**Next step:** wait for GO.txt. When it is there: `node tools/record.mjs` (about 40 minutes, carries on after a break), check the file
-in media/, write DONE.md, commit, stop. Never push.
+**Next step:** wait until the brass city render is finished (its film file exists, and neither its ffmpeg nor its `node tools/render-film.mjs`
+is running). Then create GO.txt, run `node tools/record.mjs` (about 40 minutes, carries on after a break), check the file in media/, make a new
+media/reel.webp from it, measure frame times again (they were taken while the other render ran) and put them in README.md, write DONE.md, commit, stop. Never push.

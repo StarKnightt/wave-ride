@@ -1,5 +1,7 @@
 # Ready to render: wave ride
 
+> **Changed since this was written (22 December, FINAL-FIX.md):** the leaping dolphins are gone, the drone shot is 2.5 seconds, and the film is 47.7 seconds. The text and stills below show the film before that. What was rendered is in DONE.md.
+
 **To start it:** create `F:\wave-ride\GO.txt`.
 
 ```powershell

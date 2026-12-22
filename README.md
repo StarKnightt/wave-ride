@@ -2,10 +2,10 @@
 
 Surf inside a giant breaking wave on a bright day, in a browser tab. You ride deep in the barrel with the lip pouring over, sunlight
 glowing blue-green through the wall of water and wild dolphins swimming inside it beside you, then shoot out of the tube into the sun.
-Watch the 50 second film, or ride it yourself. The wave, the light, the spray, the dolphins, the island and the sound are
+Watch the 48 second film, or ride it yourself. The wave, the light, the spray, the dolphins, the island and the sound are
 all made in code, with three.js on WebGPU. No downloaded pictures, models or sounds.
 
-![Moments from the film: the barrel, the drone, the dolphins, the exit, the leap, the next wave](media/reel.webp)
+![Moments from the film: the barrel, the drone, the dolphins, the exit, the carve, the next wave](media/reel.webp)
 
 *Frames from the film, which `tools/record.mjs` draws one at a time from the page itself. Nothing is
 retouched or composited.*
@@ -69,7 +69,7 @@ Stay in the barrel and the dolphins come.
 |---|---|
 | `hud=0` | Recording mode: the film with no interface at all |
 | `t=20` | Opens frozen on that second of the film |
-| `cam=dolphins` | With `hud=0`, holds on one moment: `barrel`, `drone`, `lip`, `arrive`, `dolphins`, `away`, `rush`, `exit`, `face`, `carve`, `leap`, `next` or `ending` |
+| `cam=dolphins` | With `hud=0`, holds on one moment: `barrel`, `drone`, `lip`, `arrive`, `dolphins`, `away`, `rush`, `exit`, `face`, `carve`, `open`, `next` or `ending` |
 | `q=low` / `q=high` / `q=film` | Forces a quality setting |
 
 ## How it works
@@ -129,14 +129,13 @@ lowers its resolution.
 - **It still looks like very good computer graphics,** not like footage from a real camera. The last critic said a good game trailer.
 - **White water** in the drone shot is still a little like snow.
 - **The spray** behind the lip and over the last wave can look like puffs.
-- **The leaping dolphins** are dark and stiff, and look placed on the scene more than in it.
 - **The island** is simple if you look at it for long.
 - **The colours** are stronger and the contrast softer than in the reference photos.
 - **Only one graphics card has run it.** How it does on others is unknown.
 
 ## Rendering the film
 
-`pnpm record` renders it: 50 seconds at 60 fps, drawn frame by frame with no screen recording. Every frame is drawn at 2880×1620, eight times
+`pnpm record` renders it: 48 seconds at 60 fps, drawn frame by frame with no screen recording. Every frame is drawn at 2880×1620, eight times
 across the shutter for real motion blur, and scaled down to 1920×1080. The soundtrack is rendered by the same code that plays it live. An
 interrupted render carries on where it stopped. It waits for a file called `GO.txt` in the project folder.
 

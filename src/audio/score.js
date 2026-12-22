@@ -9,7 +9,7 @@ export async function renderSoundtrack(rate = 48000) {
   s.master.gain.setValueAtTime(0.86, FILM_LENGTH - 0.35);
   s.master.gain.linearRampToValueAtTime(0, FILM_LENGTH - 0.01);
   // the levels are set in steps small enough not to be heard, and jump with the picture at a cut
-  for (let t = 0; t < FILM_LENGTH; t += 0.05) s.set(filmAt(t), t, t < 0.01 || CUTS.some((c) => t >= c && t - c < 0.05) ? 0.015 : 0.07);
+  for (let i = 0; i / 20 < FILM_LENGTH; i++) { const t = i / 20; s.set(filmAt(t), t, i === 0 || CUTS.some((c) => t > c - 1e-6 && t < c + 0.05 - 1e-6) ? 0.015 : 0.07); }
   for (const [t, kind, loud] of CUES) s.cue(kind, t, loud);
   return ctx.startRendering();
 }

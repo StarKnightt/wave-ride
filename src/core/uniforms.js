@@ -24,8 +24,6 @@ export const U = {
   waveAmp: uniform(new THREE.Vector3(0.50, 0.95, 1.05)),
   /** the breath of the barrel: 0 calm, 1 a full blast of spray out of the tube */
   spit: uniform(0.05),
-  /** dolphins that jump: a column each, x, z, when, how fast upward */
-  leaps: uniform(new THREE.Matrix4()),
   /** leaves out one part of the water, to find where a flaw comes from */
   without: uniform(0),
 };

@@ -54,9 +54,7 @@ export class World {
     this.board.mesh.visible = !!ride && !ride.hidden;
     if (ride) putBoard(this.board, ride.board, ride.past);
     else { U.board.value.w = 0; U.track.value.y = 0; }
-    const hop = U.leaps.value.elements;
-    for (let i = 0; i < 3; i++) { const l = ride?.leaps?.[i] || [0, 0, -99, 1]; for (let c = 0; c < 4; c++) hop[i * 4 + c] = l[c]; }
-    this.spray.update({ leaps: !!ride?.leaps, board: !!ride && !ride.hidden && !ride.flat, open: !!ride?.flat });
+    this.spray.update({ board: !!ride && !ride.hidden && !ride.flat, open: !!ride?.flat });
     warp.time = time;
     packWarp(warp, U.warp.value);
     U.time.value = time;

@@ -7,6 +7,8 @@ dist/
 refs/
 *.log
 run-build.ps1
+run-final.ps1
+FINAL-FIX.md
 GO.txt
 WAVE-GO.txt
 # the film itself stays out of git

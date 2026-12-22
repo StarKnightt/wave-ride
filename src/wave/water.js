@@ -699,8 +699,8 @@ fn seaFrag(P: vec3f, board: vec4f, bF: vec3f, bS: vec3f, warp: mat4x4f, base: ve
   let lab = base + drift;
   let gx = dpdx(lab);
   let gy = dpdy(lab);
-  // the breaking wave brings its own water
-  if (base.x > ${EDGE.x0.toFixed(1)} && base.x < ${EDGE.x1.toFixed(1)} && base.y > zs.x && base.y < zs.y) { discard; }
+  // the breaking wave brings its own water; the sea runs on a little way under its front edge, so no gap opens between ripples
+  if (base.x > ${EDGE.x0.toFixed(1)} && base.x < ${EDGE.x1.toFixed(1)} && base.y > zs.x && base.y < zs.y - 0.3) { discard; }
   let toEye = cam - P;
   let dist = length(toEye);
   let V = toEye / dist;

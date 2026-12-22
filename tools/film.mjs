@@ -41,7 +41,7 @@ if (files.length > 1 && !errors.length) {
 }
 if (arg('bench', false)) {
   let worst = 0;
-  for (const t of [0.5, 2, 4, 5.3, 6.5, 7.6, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27.5, 29.5, 31, 33, 35, 37, 38.5, 40, 42, 44, 46, 48]) { const ms = await page.evaluate((t) => window.__wr.benchFilm(t, 60), t); worst = Math.max(worst, ms); console.log(`[bench] ${t} s: ${ms.toFixed(1)} ms/frame at ${width}x${height} (${q})`); }
+  for (const t of [0.5, 2, 4, 5.3, 6.5, 7.6, 9, 11, 12.5, 14, 16, 18, 20, 22, 24, 26.5, 28.5, 30, 32, 34, 36, 38, 39, 41, 43, 45, 47]) { const ms = await page.evaluate((t) => window.__wr.benchFilm(t, 60), t); worst = Math.max(worst, ms); console.log(`[bench] ${t} s: ${ms.toFixed(1)} ms/frame at ${width}x${height} (${q})`); }
   console.log(`[bench] worst ${worst.toFixed(1)} ms = ${(1000 / worst).toFixed(0)} fps`);
 }
 if (errors.length) { console.log('ERRORS:\n' + [...new Set(errors)].slice(0, 4).join('\n---\n').slice(0, 5000)); await bye(1); }

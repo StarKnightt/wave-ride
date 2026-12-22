@@ -9,7 +9,7 @@ import { fieldLib } from '../wave/water.js';
 import { trackTexture } from '../wave/track.js';
 
 const flight = wgslFn(/* wgsl */`
-fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f, lip: texture_2d<f32>, field: texture_3d<f32>, sf: sampler, spit: f32, warp: mat4x4f, trackT: texture_2d<f32>, leaps: mat4x4f) -> mat4x4f {
+fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f, lip: texture_2d<f32>, field: texture_3d<f32>, sf: sampler, spit: f32, warp: mat4x4f, trackT: texture_2d<f32>) -> mat4x4f {
   WARP = warp;
   let r0 = fhash(vec2f(idx, kind * 7.0 + 1.0));
   let r4 = fhash(vec2f(idx, kind * 7.0 + 5.0));
@@ -160,31 +160,6 @@ fn flight(corner: vec3f, idx: f32, kind: f32, count: f32, time: f32, cam: vec3f,
     pic = select(4.0 + floor(r4.y * 3.99), select(floor(r4.y * 3.99), 8.0 + floor(r4.y * 3.99), r4.x > 0.985), r4.x > 0.93);
     alpha = clamp(at.w * 1.3 - r2.y * 0.6, 0.0, 1.0) * 0.9 * smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.5, 1.0, u));
     if (pic < 3.5) { alpha *= 0.30; }
-  } else if (kind == 7.0) {
-    // dolphins breaking the surface: a crown where one comes out, a bigger one where it goes in, water running off it between
-    let L = leaps[i32(idx) % 3];
-    let part = r0.x;
-    let long = 2.0 * L.w / 9.8;
-    var at = 0.08;
-    if (part > 0.34) { at = long - 0.10; }
-    if (part > 0.74) { at = 0.08 + (long - 0.18) * r0.y; }
-    let begin = L.z + at + (r1.x * 0.10) * step(part, 0.74);
-    let tt = time - begin;
-    life = 0.55 + 0.85 * r4.y;
-    let uu = clamp(tt / life, 0.0, 1.0);
-    let big = select(0.75, 1.15, part > 0.34);
-    let a = r1.y * 6.2831853;
-    let body = vec3f(L.x - 6.0 * at, max(-0.55 + L.w * at - 4.9 * at * at, 0.02), L.y + 4.2 * at);
-    P = body + vec3f(cos(a) * 0.5, 0.0, sin(a) * 0.22);
-    vel = vec3f(RUN.x * 0.35 + cos(a) * 1.5 * big, (0.8 + 4.4 * r3.y * r3.y) * big, RUN.y * 0.6 + sin(a) * 1.5 * big);
-    if (part > 0.74) { P = body + vec3f((r1.y - 0.7) * 0.9, -0.15, (r1.y - 0.7) * 1.4); vel = vec3f(RUN.x - 5.6, L.w - 9.8 * at + 0.4 * r3.y, RUN.y + 3.7) + vec3f(r3.x - 0.5, 0.0, r2.x - 0.5) * 1.2; }
-    size = (0.06 + 0.26 * r4.x * r4.x) * (0.6 + 0.9 * uu);
-    pic = select(4.0 + floor(r4.x * 3.99), floor(r4.x * 3.99), r2.y > 0.72);
-    if (pic < 3.5) { size *= 1.7; }
-    if (part > 0.74) { size *= 0.45; pic = 4.0 + floor(r4.x * 3.99); }
-    alpha = select(0.0, 0.95, tt > 0.0 && tt < life) * smoothstep(0.0, 0.06, uu) * (1.0 - smoothstep(0.55, 1.0, uu));
-    if (pic < 3.5) { alpha *= 0.20; } else { size *= 0.72; }
-    t = max(tt, 0.0);
   } else {
     // small splashes along the foot of the falling sheet, seen from inside
     let x0 = mix(-9.0, -26.0, r1.x);
@@ -290,7 +265,7 @@ fn sprayFrag(P: vec3f, cam: vec3f, light: vec4f, uv: vec4f, atlas: texture_2d<f3
 `, [fieldLib]);
 
 /** [kind, how many] */
-const KINDS = [[2, 1900], [3, 3000], [1, 4200], [5, 1800], [0, 3400], [6, 3600], [7, 2400], [4, 900]];
+const KINDS = [[2, 1900], [3, 3000], [1, 4200], [5, 1800], [0, 3400], [6, 3600], [4, 900]];
 
 export class Spray {
   constructor({ lip, field, atlas }) {
@@ -303,7 +278,7 @@ export class Spray {
       g.setAttribute('position', new THREE.BufferAttribute(quad, 3));
       g.setIndex([0, 1, 2, 0, 2, 3]);
       g.instanceCount = count;
-      const m = flight({ corner: attribute('position', 'vec3'), idx: float(instanceIndex), kind: float(kind), count: float(count), time: U.time, cam: U.camPos, lip: texture(lip), field: field3, sf: sampler(field3), spit: U.spit, warp: U.warp, trackT: texture(trackTexture), leaps: U.leaps }).toVar();
+      const m = flight({ corner: attribute('position', 'vec3'), idx: float(instanceIndex), kind: float(kind), count: float(count), time: U.time, cam: U.camPos, lip: texture(lip), field: field3, sf: sampler(field3), spit: U.spit, warp: U.warp, trackT: texture(trackTexture) }).toVar();
       const c = [0, 1, 2].map((i) => col(i)({ m }));
       const mat = new THREE.NodeMaterial();
       mat.side = THREE.DoubleSide;
@@ -322,8 +297,8 @@ export class Spray {
     });
   }
 
-  /** leaves out what cannot be seen now: splashes without a leap, rail spray without a board, the barrel's breath from outside */
-  update({ leaps, board, open }) {
-    for (const m of this.group.children) { const k = m.userData.kind; m.visible = k === 7 ? leaps : k === 6 ? board : k === 5 || k === 4 ? !open : true; }
+  /** leaves out what cannot be seen now: rail spray without a board, the barrel's breath from outside */
+  update({ board, open }) {
+    for (const m of this.group.children) { const k = m.userData.kind; m.visible = k === 6 ? board : k === 5 || k === 4 ? !open : true; }
   }
 }
