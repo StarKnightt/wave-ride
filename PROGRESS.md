@@ -128,8 +128,6 @@ been hiding is closed. The dolphins in the wall match the version before in ever
 
 ## Where it stands
 
-All commits are local, nothing is pushed.
+Done. The film is rendered (media/wave-ride-film-x.mp4, 47.7 s) and checked, and DONE.md is written. All commits are local, nothing is pushed.
 
-**Next step:** wait until the brass city render is finished (its film file exists, and neither its ffmpeg nor its `node tools/render-film.mjs`
-is running). Then create GO.txt, run `node tools/record.mjs` (about 40 minutes, carries on after a break), check the file in media/, make a new
-media/reel.webp from it, measure frame times again (they were taken while the other render ran) and put them in README.md, write DONE.md, commit, stop. Never push.
+**Next step:** none. Publishing is described in DONE.md.

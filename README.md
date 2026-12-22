@@ -111,17 +111,17 @@ Measured on an RTX 4060 and a Ryzen 5 7600X at 1920×1080 in headless Chromium w
 
 | Part of the film | Time to draw a frame |
 |---|---:|
-| In the barrel (0 to 5 s) | 10.3 to 11.3 ms |
-| The drone (5 to 9 s) | 14.2 to 14.9 ms |
-| The tube squeezes (9 to 14 s) | 10.1 to 10.6 ms |
-| The dolphins (14 to 27 s) | 7.7 to 10.9 ms |
-| Out of the tube (27 to 34 s) | 7.8 to 11.0 ms |
-| The carve and the leaps (34 to 41 s) | 8.4 to 8.9 ms |
-| The next wave (41 to 50 s) | 6.9 to 11.6 ms |
+| In the barrel (0 to 5 s) | 10.2 to 11.0 ms |
+| The drone (5 to 8 s) | 9.8 to 14.6 ms |
+| The tube squeezes (8 to 13 s) | 10.2 to 11.7 ms |
+| The dolphins (13 to 26 s) | 7.7 to 10.7 ms |
+| Out of the tube (26 to 33 s) | 7.8 to 11.3 ms |
+| The carve and the open sun (33 to 39 s) | 8.1 to 8.3 ms |
+| The next wave (39 to 48 s) | 6.7 to 12.6 ms |
 
 Each figure is an average over one second, at 27 moments of the film, so a single slow frame would not show in it.
 
-Riding took 10.0 ms per frame on average over 3,137 frames, and 99 of 100 took 15.1 ms or less. If a machine cannot hold the frame rate, the page
+Riding took 9.9 ms per frame on average over 3,137 frames, and 99 of 100 took 15.1 ms or less. If a machine cannot hold the frame rate, the page
 lowers its resolution.
 
 ## What is not good enough yet
