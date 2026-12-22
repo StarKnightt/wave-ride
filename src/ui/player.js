@@ -30,7 +30,12 @@ export function runPlayer({ ui, canvas, drawState, fade }) {
   const hush = (quiet) => ears?.sound.master.gain.setTargetAtTime(quiet ? 0 : 0.86, actx.currentTime, quiet ? 0.1 : 0.3);
   const wake = () => { ui.idle(false); clearTimeout(idleTimer); idleTimer = setTimeout(() => ui.idle(playing && mode === 'film'), 2200); };
 
+  // the ride takes the mouse to look around with; Esc gives it back, a click on the water takes it again
+  const grab = () => { try { canvas.requestPointerLock()?.catch?.(() => {}); } catch {} };
+  const locked = () => document.pointerLockElement === canvas;
+
   function watch() {
+    if (locked()) document.exitPointerLock();
     audio();
     mode = 'film'; t = 0; opened = 0; playing = true;
     held.clear(); hush(true); startSound();
@@ -44,7 +49,7 @@ export function runPlayer({ ui, canvas, drawState, fade }) {
   function start() {
     if (!ui.keys) { t = 0; playing = false; ui.paused(true); wake(); return; }
     audio(); stopSound(); held.clear();
-    mode = 'ride'; touched = false; dark = 0; ride.view = 0; ride.reset();
+    mode = 'ride'; touched = false; dark = 0; ride.view = 0; ride.reset(); Object.assign(ride.gaze, { yaw: 0, pitch: 0 }); grab();
     ears ??= liveEars(actx, master);
     hush(false);
     ui.show('ride'); ui.view(VIEWS[ride.view]);
@@ -56,6 +61,8 @@ export function runPlayer({ ui, canvas, drawState, fade }) {
 
   addEventListener('pointermove', () => { if (mode === 'film') wake(); });
   canvas.addEventListener('pointerup', () => { if (mode === 'film') toggle(); });
+  canvas.addEventListener('click', () => { if (mode === 'ride' && !locked()) grab(); });
+  addEventListener('mousemove', (e) => { if (mode === 'ride' && locked()) ride.glance(clamp(e.movementX, -150, 150), clamp(e.movementY, -150, 150)); });
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (mode === 'ride' && KEYS[e.code]) { e.preventDefault(); held.add(e.code); touched = true; }
@@ -94,7 +101,7 @@ export function runPlayer({ ui, canvas, drawState, fade }) {
       fade(dark);
       ride.events.length = 0;
       const want = pilot ? pilot(ride) : read();
-      if (!document.hidden) ride.step(dt, want);
+      if (!document.hidden) { ride.step(dt, want); ride.settle(dt); }
       const S = ride.now();
       drawState(S);
       ears.update(S, ride.events);

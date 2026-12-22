@@ -58,6 +58,7 @@ Press play to watch the film, or ride it yourself.
 | **D** or right arrow | Carve down the face |
 | **W** | Pump for speed |
 | **Space** | Crouch and let the curl catch up, deeper into the barrel. During the film, pause |
+| **Mouse** | Look around. Click the water to lock it, Esc frees it |
 | **C** | Board or drone view |
 | **R** | Start over |
 | **M** | Sound on and off |

@@ -13,12 +13,30 @@ const STEP = 1 / 120, UNDER = 2.7;
 export const VIEWS = ['pov', 'drone'];
 
 export class Ride {
-  constructor() { this.view = 0; this.best = 0; this.runs = 0; this.time = 25.5; this.warp = calmWarp(); this.reset(); }
+  constructor() { this.view = 0; this.gaze = { yaw: 0, pitch: 0, still: 9 }; this.best = 0; this.runs = 0; this.time = 25.5; this.warp = calmWarp(); this.reset(); }
 
   /** Back into the barrel, already moving. */
   reset() {
     Object.assign(this, { x: -11.5, v: 8.4, speed: 9.9, climb: 0, yaw: -0.1, yawRate: 0, lean: 0, crouch: 0, dip: 0, sinceDip: 1, acc: 0, tick: 0, past: [], down: 0, why: '',
       tube: 0, inside: 1, lit: 0, wet: 0.35, sheet: 0, spit: 0.06, nextSpit: this.time + 11, spitAt: -9, pod: 0, podSince: 0, exposure: 0.66, eye: null, events: [], fresh: 0 });
+  }
+
+  /** Turns the head. x, y in mouse pixels: right and down are positive. */
+  glance(x, y) {
+    const g = this.gaze;
+    g.yaw = clamp(g.yaw - x * 0.0022, -0.95, 0.95);
+    g.pitch = clamp(g.pitch - y * 0.0022, -0.42, 0.55);
+    g.still = 0;
+  }
+
+  /** The head comes back to the line of the ride once the mouse has rested for a moment. */
+  settle(dt) {
+    const g = this.gaze;
+    g.still += dt;
+    if (g.still < 1.4) return;
+    const k = Math.exp(-dt * 1.8);
+    g.yaw *= k;
+    g.pitch *= k;
   }
 
   /** input = { up, down, pump, crouch } as 0 or 1 */
@@ -115,7 +133,7 @@ export class Ride {
       pose = { pos, look: new THREE.Vector3(k.p.x - 2.5, 2.2, 1.6).sub(pos).normalize(), up: new THREE.Vector3(0, 1, 0), fov: 42 };
       bend = 0.04;
     } else {
-      pose = eyeOn(b, { h: 1.02 - 0.40 * this.crouch - 0.07 * this.dip, back: 0.87, tilt: 0.33, yaw: 0.05 + 0.10 * clamp(this.yaw, -0.6, 0.6) + 0.30 * this.pod * this.inside, pitch: 0.01 + 0.05 * this.inside + 0.05 * this.crouch - 0.05 * clamp(this.yaw), fov: 81 + clamp((this.speed - 9) * 1.2, -2, 6), roll: 0.015 * Math.sin(t * 1.1) });
+      pose = eyeOn(b, { h: 1.02 - 0.40 * this.crouch - 0.07 * this.dip, back: 0.87, tilt: 0.33, yaw: 0.05 + 0.10 * clamp(this.yaw, -0.6, 0.6) + 0.30 * this.pod * this.inside + this.gaze.yaw, pitch: this.gaze.pitch + 0.01 + 0.05 * this.inside + 0.05 * this.crouch - 0.05 * clamp(this.yaw), fov: 81 + clamp((this.speed - 9) * 1.2, -2, 6), roll: 0.015 * Math.sin(t * 1.1) });
       shake(pose, t, 0.45 + 0.35 * this.inside + 0.05 * Math.max(0, this.speed - 9) + 1.2 * smooth(-18, -26, this.s));
     }
     let white = 0;

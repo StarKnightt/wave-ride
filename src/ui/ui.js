@@ -7,7 +7,7 @@ const ICON = {
   muted: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4.5v-15L8 9zm11.6.4-1.2 1.2 1.4 1.4-1.4 1.4 1.2 1.2 1.4-1.4 1.4 1.4 1.2-1.2-1.4-1.4 1.4-1.4-1.2-1.2-1.4 1.4z"/></svg>',
 };
 const SCREENS = ['loading', 'start', 'film', 'ride'];
-const HELP = '<b>A D</b> or arrows carve up and down · <b>W</b> pump for speed · <b>space</b> crouch, drop deeper · <b>C</b> camera · <b>R</b> restart';
+const HELP = '<b>A D</b> or arrows carve up and down · <b>W</b> pump for speed · <b>space</b> crouch, drop deeper · <b>mouse</b> look · <b>C</b> camera · <b>R</b> restart · <b>esc</b> frees the mouse';
 
 export function createUI() {
   const bar = $('loading').querySelector('i'), label = $('loading').querySelector('p'), mutes = [...document.querySelectorAll('.mute')], hint = $('hint'), tube = $('tube'), secs = tube.querySelector('b'), under = tube.querySelector('small');
