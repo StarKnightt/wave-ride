@@ -170,11 +170,13 @@ fn skyIn(R: vec3f, lift: f32, rough: f32, dome: texture_2d<f32>, ssky: sampler) 
 // what swims in the wall: x sunlight and y skylight on it, z how far along the ray, w how much of it there is
 var<private> POD: vec4f;
 var<private> PODC: vec3f;
+// how far foam keeps off what swims behind the glass
+var<private> BARE: f32;
 // how strongly the light hangs in shafts, and how soft they are
 var<private> SHAFTS: vec2f = vec2f(0.30, 2.0);
-fn podAt(P: vec3f, rd: vec3f, cam: vec3f, many: f32, c0: mat4x4f, c1: mat4x4f, vp: mat4x4f, podT: texture_2d<f32>, ps: sampler) -> vec4f {
+fn podAt(P: vec3f, rd: vec3f, cam: vec3f, first: f32, many: f32, c0: mat4x4f, c1: mat4x4f, vp: mat4x4f, podT: texture_2d<f32>, ps: sampler) -> vec4f {
   var best = vec4f(0.0);
-  for (var i = 0; i < i32(many); i++) {
+  for (var i = i32(first); i < i32(first + many); i++) {
     var C = c0[min(i, 3)];
     if (i > 3) { C = c1[i - 4]; }
     // each one is looked up on the plane through its own middle that faces the eye
@@ -419,10 +421,114 @@ fn skinAt(lab: vec2f, gx: vec2f, gy: vec2f, L: vec3f, amp: vec3f, taut: f32, tim
 }
 `, [fieldLib]);
 
+// What the dolphins of the open water do to its surface: foam where they cross it, rings where they went in, their shadow
+// and their mirror image. Only asked for on a ride (life/outside.js).
+const guestLib = wgslFn(/* wgsl */`
+fn guestAnchor() -> f32 { return 0.0; }
+fn guestIn(i: i32, a: mat4x4f, b: mat4x4f) -> vec4f { if (i < 4) { return a[i]; } return b[i - 4]; }
+// how near a ray passes to a straight piece of body: distance, how far along the ray, how far along the piece
+fn nearRay(P: vec3f, D: vec3f, A: vec3f, B: vec3f) -> vec3f {
+  let u = B - A;
+  let w = P - A;
+  let b = dot(D, u);
+  let d = dot(D, w);
+  let s = clamp((dot(u, w) - d * b) / max(dot(u, u) - b * b, 1e-4), 0.0, 1.0);
+  let t = max(s * b - d, 0.0);
+  return vec3f(length(w + D * t - u * s), t, s);
+}
+// how much of a ray leaving the water one of them blocks
+fn guestRay(P: vec3f, D: vec3f, many: f32, spread: f32, ga: mat4x4f, gb: mat4x4f, gf: mat4x4f, gg: mat4x4f) -> f32 {
+  var hit = 0.0;
+  for (var i = 0; i < i32(many); i++) {
+    let C = guestIn(i, ga, gb);
+    if (C.w < -0.45) { continue; }
+    let to = C.xyz - P;
+    let off = to - D * max(dot(to, D), 0.0);
+    if (dot(off, off) > 3.2) { continue; }
+    let F = guestIn(i, gf, gg);
+    let U = normalize(vec3f(0.0, 1.0, 0.0) - F.xyz * F.y);
+    let tail = C.xyz - F.xyz * 1.15 - U * (F.w * 0.95);
+    let nose = C.xyz + F.xyz * 1.0 - U * (F.w * 0.50);
+    let q0 = nearRay(P, D, tail, C.xyz);
+    let q1 = nearRay(P, D, C.xyz, nose);
+    let r0 = mix(0.05, 0.25, smoothstep(0.0, 0.9, q0.z));
+    let r1 = mix(0.25, 0.07, q1.z * q1.z);
+    let s0 = 0.03 + spread * q0.y;
+    let s1 = 0.03 + spread * q1.y;
+    let h0 = (1.0 - smoothstep(r0 - s0, r0 + s0, q0.x)) * step(0.02, q0.y);
+    let h1 = (1.0 - smoothstep(r1 - s1, r1 + s1, q1.x)) * step(0.02, q1.y);
+    hit = max(hit, max(h0, h1));
+  }
+  return hit;
+}
+// what swims under the flat: the buffer already holds it as seen through calm water, the ripples only shift it about
+fn guestUnder(P: vec3f, shift: vec3f, guests: vec4f, ga: mat4x4f, gb: mat4x4f, down: f32, vp: mat4x4f, podT: texture_2d<f32>, ps: sampler) -> vec4f {
+  let c = vp * vec4f(P + shift * 0.6, 1.0);
+  let uv = vec2f(0.5, 0.5) + vec2f(0.5, -0.5) * c.xy / max(c.w, 0.01);
+  if (c.w < 0.05 || any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec4f(0.0); }
+  let lod = clamp(0.9 - c.w * 0.09, 0.0, 0.9);
+  let e = exp2(lod) * 0.45 / vec2f(textureDimensions(podT));
+  var s = vec4f(0.0);
+  for (var j = 0; j < 4; j++) {
+    let q = textureSampleLevel(podT, ps, uv + e * vec2f(select(-1.0, 1.0, j < 2), select(-1.0, 1.0, (j & 1) == 0)), lod);
+    if (q.w > 0.004 && q.z / q.w > guests.y + 0.7) { s += q * 0.25; }
+  }
+  if (s.w < 0.004) { return vec4f(0.0); }
+  let C = guestIn(i32(clamp(s.z / s.w - 0.5 - guests.y, 0.0, guests.x - 1.0)), ga, gb);
+  return vec4f(s.x / s.w, s.y / s.w, max(-C.w - 0.15, 0.05) / max(down, 0.35), clamp(s.w, 0.0, 1.0));
+}
+// x foam, yz tilt of the water, w bubbles where a body rubs against the surface
+fn guestSea(P: vec3f, drift: vec2f, rough: f32, bubbly: f32, many: f32, ga: mat4x4f, gb: mat4x4f, gf: mat4x4f, gg: mat4x4f, ra: mat4x4f, rb: mat4x4f) -> vec4f {
+  var foam = 0.0;
+  var rub = 0.0;
+  var tilt = vec2f(0.0);
+  for (var i = 0; i < i32(many); i++) {
+    let C = guestIn(i, ga, gb);
+    let q = P.xz - C.xz;
+    if (dot(q, q) > 7.0 || C.w < -0.75) { continue; }
+    let F = guestIn(i, gf, gg);
+    // points along the back: foam wherever one of them is just cutting the surface, dragged out behind
+    for (var j = 0; j < 7; j++) {
+      let s = 1.0 - f32(j) * 0.33;
+      let thick = 0.21 * sqrt(max(1.0 - s * s * 0.62, 0.02));
+      let h = C.w + F.y * s - 0.5 * F.w * s * s;
+      let cut = smoothstep(thick + 0.10, thick - 0.05, abs(h));
+      if (cut <= 0.0) { continue; }
+      let e = q - F.xz * s;
+      let back = dot(e, F.xz) / max(dot(F.xz, F.xz), 0.02);
+      let side = length(e - F.xz * back);
+      let along = max(back, 0.0) * 3.4 + max(-back - 0.1, 0.0) * 1.3;
+      rub = max(rub, cut * exp(-pow((side - thick * 0.95) / 0.075, 2.0) - along * along));
+    }
+  }
+  for (var i = 0; i < 8; i++) {
+    let r = guestIn(i, ra, rb);
+    if (r.w <= 0.0 || r.z < 0.0) { continue; }
+    let q = P.xz + drift - r.xy;
+    let d = length(q);
+    let a = r.z;
+    let wide = (0.30 + 1.45 * (1.0 - exp(-a * 1.5)) + 0.10 * a) * (0.55 + 0.45 * r.w);
+    if (d > wide * 2.2 + 1.5 * a + 0.5) { continue; }
+    let dd = d + (rough - 0.5) * 2.6 * wide;
+    // a boiling patch that opens into a ring and falls apart
+    let band = exp(-pow((dd - wide) / (0.20 + 0.16 * a), 2.0)) * smoothstep(0.25, 0.9, a);
+    let patch0 = smoothstep(wide * 1.05, wide * 0.35, dd) * exp(-a * 0.75);
+    foam = max(foam, r.w * smoothstep(0.0, 0.10, a) * max(band * exp(-a * 0.38) * 0.90, patch0 * mix(0.42, 0.86, smoothstep(0.30, 0.65, bubbly))) * smoothstep(7.0, 4.0, a));
+    // and the ripples that run away from it
+    let front = 0.35 + 1.55 * a;
+    let k = 9.0 / (1.0 + 0.5 * a);
+    let env = exp(-pow((d - front) / (0.35 + 0.30 * a), 2.0)) * exp(-a * 0.75) * smoothstep(0.05, 0.3, a);
+    tilt += q / max(d, 0.05) * cos((d - front) * k) * env * 0.26 * r.w;
+  }
+  return vec4f(foam, tilt, rub * smoothstep(0.38, 0.62, bubbly));
+}
+`, [waterLib]);
+
 const sheetFrag = wgslFn(/* wgsl */`
 fn sheetFrag(P: vec3f, board: vec4f, bF: vec3f, bS: vec3f, warp: mat4x4f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f, cam: vec3f, time: f32, drift: vec2f, L: vec3f, amp: vec3f, steps: i32, bounces: i32,
     s0: texture_2d<f32>, s1: texture_2d<f32>, s2: texture_2d<f32>, silk: texture_2d<f32>, froth: texture_2d<f32>, cau: texture_2d<f32>, nz: texture_2d<f32>, sr: sampler,
-    field: texture_3d<f32>, sf: sampler, dome: texture_2d<f32>, ssky: sampler, shape: texture_3d<f32>, s3: sampler, without: f32, track: vec2f, trackT: texture_2d<f32>, pod: vec4f, pc0: mat4x4f, pc1: mat4x4f, vp: mat4x4f, podT: texture_2d<f32>, ps: sampler) -> vec4f {
+    field: texture_3d<f32>, sf: sampler, dome: texture_2d<f32>, ssky: sampler, shape: texture_3d<f32>, s3: sampler, without: f32, track: vec2f, trackT: texture_2d<f32>, pod: vec4f, pc0: mat4x4f, pc1: mat4x4f, vp: mat4x4f, podT: texture_2d<f32>, ps: sampler,
+    guests: vec4f, ga: mat4x4f, gb: mat4x4f, gf: mat4x4f, gg: mat4x4f, ra: mat4x4f, rb: mat4x4f) -> vec4f {
   WARP = warp;
   let x = c3.x;
   let v = c2.w;
@@ -490,7 +596,13 @@ fn sheetFrag(P: vec3f, board: vec4f, bF: vec3f, bS: vec3f, warp: mat4x4f, c0: ve
       groove = live * arm / 0.10 * exp(-arm * arm / 0.02) * sign(off);
     }
   }
-  let laced = max(max(max(splash * 0.9, old), max(trail, wake)), loose);
+  var laced = max(max(max(splash * 0.9, old), max(trail, wake)), loose);
+  // dolphins on the flat in front of the wave
+  let visited = guests.z > 0.5 && v < 7.6 && P.z > 4.0 && P.z < 32.0;
+  // their foam is carried a little way up the foot of the wave
+  let touched = guests.z > 0.5 && v < 11.0 && P.z > 0.5 && P.z < 36.0;
+  var stirred = vec4f(0.0);
+  if (touched) { let uneven = P.xz + drift; stirred = guestSea(P, drift, textureSampleLevel(nz, sr, uneven * 0.16, 1.0).r * 0.75 + textureSampleLevel(nz, sr, uneven * 0.47, 1.0).g * 0.25, k.lace2.g * 0.5 + k.lace2.r * 0.5, guests.x, ga, gb, gf, gg, ra, rb); laced = max(laced, stirred.x); }
 
   // the thin edge breaks into holes and drops
   var solidness = 1.0;
@@ -515,7 +627,7 @@ fn sheetFrag(P: vec3f, board: vec4f, bF: vec3f, bS: vec3f, warp: mat4x4f, c0: ve
 
   let glassy = mix(1.0, mix(0.35, 1.25, smoothstep(0.36, 0.62, textureSampleLevel(nz, sr, labI * vec2f(0.071, 0.037) + 0.15, 1.0).r)), taut * step(v, 18.0));
   let lumpy = textureSampleLevel(silk, sr, labI * vec2f(0.23, 0.12) + 0.37, max(3.0, log2(max(length(gxI), length(gyI)) * 330.0))).xy * vec2f(0.05, 0.028) * taut * step(v, 18.0);
-  var slope = k.slope * glassy + lumpy + vec2f(0.05, 0.22) * groove;
+  var slope = k.slope * glassy + lumpy + vec2f(0.05, 0.22) * groove + stirred.yz;
   var N = normalize(Ng - ex * slope.x - ea * slope.y);
   var NoV = dot(N, V);
   // ripples hide the sides that face away: lean what is left toward the eye, gently, so no outline is drawn
@@ -529,6 +641,7 @@ fn sheetFrag(P: vec3f, board: vec4f, bF: vec3f, bS: vec3f, warp: mat4x4f, c0: ve
   let here = fieldAt(field, sf, vec3f(P.x, c3.y, c3.z) + Ng * 0.28);
 
   var colour = vec3f(0.0);
+  var shaded = 0.0;
   let solid = max(white, ball);
   colour = glow(here) * vec3f(0.42, 0.50, 0.52);
   if (solid < 0.97) {
@@ -548,10 +661,29 @@ fn sheetFrag(P: vec3f, board: vec4f, bF: vec3f, bS: vec3f, warp: mat4x4f, c0: ve
       let calm = clamp(dot(Ng, V) * 1.5, 0.15, 1.0) * 0.8;
       let Np = normalize(Ng - (ex * broad.x + ea * broad.y) * calm * 1.2);
       let rp = refract(-V, normalize(Np + V * max(0.12 - dot(Np, V), 0.0)), 0.75);
-      POD = podAt(base, rp, cam, pod.x, pc0, pc1, vp, podT, ps);
+      POD = podAt(base, rp, cam, 0.0, pod.x, pc0, pc1, vp, podT, ps);
+    }
+    var veil = POD.w;
+    if (visited) {
+      let flat0 = refract(-V, vec3f(0.0, 1.0, 0.0), 0.75);
+      let Np = normalize(vec3f(-slope.x * 0.30, 1.0, -slope.y * 0.30));
+      POD = guestUnder(P, refract(-V, normalize(Np + V * max(0.05 - dot(Np, V), 0.0)), 0.75) - flat0, guests, ga, gb, -flat0.y, vp, podT, ps);
+      veil = 0.0;
     }
     if (WARP[0].z < 0.6) { SHAFTS = vec2f(0.10, 3.4); } else if (pod.x > 0.5) { SHAFTS = vec2f(0.52, 2.2); }
     var under = body(select(P, base, inWave > 0.5), rd, clamp(log2(foot2 * 30.0), 0.0, 5.0), steps, drift, time, inWave, field, sf, cau, nz, sr, dome, ssky, murk);
+    if (visited) {
+      if (inWave < 0.5 && POD.w > 0.0) {
+        let sca = vec3f(0.0235, 0.034, 0.0335) * cloudy(P) + vec3f(0.0008, 0.0050, 0.0150);
+        let ext = KABS + sca * 0.75;
+        let eq = exp(-ext * POD.z);
+        let fq = fieldAt(field, sf, P + rd * POD.z);
+        let lit = SUNWHITE * sunThrough(fq);
+        under = mix(under, (lit * phaseOf(dot(rd, SUN)) + SKYAMB * fq.b) * sca / ext * (1.0 - eq) + eq * (POD.x * lit + POD.y * (SKYAMB * fq.b * 0.9 + lit * vec3f(0.20, 0.42, 0.44))), POD.w);
+      }
+      shaded = guestRay(P, SUN, guests.x, 0.05, ga, gb, gf, gg);
+      under *= 1.0 - 0.45 * shaded;
+    }
     // the sun itself, a soft bright place behind the wall
     let toSun = max(dot(refract(-V, normalize(Ng + V * max(0.12 - dot(Ng, V), 0.0)), 0.75), SUN), 0.0);
     under += SUNCOL * vec3f(0.30, 0.86, 0.82) * (pow(toSun, 9.0) * 0.035 + pow(toSun, 40.0) * 0.07) * exp(-here.g * 0.35) * taut * inWave * (1.0 - 0.80 * POD.w) * step(v, 18.0);
@@ -560,6 +692,7 @@ fn sheetFrag(P: vec3f, board: vec4f, bF: vec3f, bS: vec3f, warp: mat4x4f, c0: ve
     let low = dot(R, Ng);
     R = normalize(R + Ng * max(0.14 - low, 0.0));
     var refl = mirrored(P + Ng * 0.1, R, select(bounces, max(bounces / 2, 3), dist > 32.0), rough, field, sf, dome, ssky);
+    if (visited) { refl = mix(refl, vec3f(0.17, 0.24, 0.26) * SKYAMB, 0.9 * guestRay(P, R, guests.x, 0.03, ga, gb, gf, gg)); }
     // inside the tube the sky arrives through green water: no violet in what the wall mirrors
     refl = mix(refl, dot(refl, vec3f(0.25, 0.6, 0.15)) * vec3f(0.62, 1.05, 1.12), 0.75 * taut * (1.0 - smoothstep(16.0, 18.5, v)));
     // each rib has a side that gathers the light and a side that sheds it
@@ -579,7 +712,8 @@ fn sheetFrag(P: vec3f, board: vec4f, bF: vec3f, bS: vec3f, warp: mat4x4f, c0: ve
     let H = normalize(V + SUN);
     let Fh = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
     let spec = min(ggx(max(dot(N, H), 0.0), rough) * Fh * 0.25 / max(NoV, 0.12), 22.0);
-    if (without != 2.0) { colour += SUNCOL * (1.1 * spec * smoothstep(0.0, 0.1, dot(N, SUN)) + 1.6 * (1.0 - smoothstep(7.5, 10.0, v) * step(v, 24.0)) * glitter(c2.xy, gxI, gyI, max(dot(N, H), 0.0), NoV, Fh, time, nz, sr)) * exp(-here.g * 0.9); }
+    if (without != 2.0) { colour += SUNCOL * (1.1 * spec * smoothstep(0.0, 0.1, dot(N, SUN)) + 1.6 * (1.0 - smoothstep(7.5, 10.0, v) * step(v, 24.0)) * glitter(c2.xy, gxI, gyI, max(dot(N, H), 0.0), NoV, Fh, time, nz, sr)) * exp(-here.g * 0.9) * (1.0 - shaded); }
+    BARE = veil;
   }
 
   // --- foam on top ---
@@ -595,7 +729,7 @@ fn sheetFrag(P: vec3f, board: vec4f, bF: vec3f, bS: vec3f, warp: mat4x4f, c0: ve
   // foam up close is bubbles and holes, not a drawn line; and it stays off what swims behind the glass
   let holes = textureSampleGrad(froth, sr, labI * 1.9 + 0.7, gxI * 1.9, gyI * 1.9);
   let near1 = smoothstep(14.0, 4.0, dist) * step(v, 18.0);
-  cover *= mix(1.0, smoothstep(0.24, 0.52, holes.r * 0.6 + holes.g * 0.5), near1 * 0.85) * (1.0 - 0.94 * POD.w);
+  cover *= mix(1.0, smoothstep(0.24, 0.52, holes.r * 0.6 + holes.g * 0.5), near1 * 0.85) * (1.0 - 0.94 * BARE);
   // both skins of the lip whiten where they meet, so that neither shows through the other
   cover = max(cover, 0.88 * exp(-pow(away / (0.12 + 0.55 * k.lace2.g * k.lace.r + 0.30 * k.threads), 2.0)) * smoothstep(0.18, 0.55, k.threads * 0.6 + k.lace2.r * 0.5) * smoothstep(10.0, 3.5, x) * smoothstep(-8.0, -1.0, x) * smoothstep(12.0, 14.0, v) * (1.0 - smoothstep(23.0, 24.5, v)) * (0.72 + 0.28 * smoothstep(0.3, 0.6, k.lace2.g)));
   // the far wave is seen from under its lip, where the two skins cross: there the crest is simply white
@@ -621,7 +755,7 @@ fn sheetFrag(P: vec3f, board: vec4f, bF: vec3f, bS: vec3f, warp: mat4x4f, c0: ve
   cover = max(cover, cSolid * mix(1.0, gaps, smoothstep(0.3, 0.8, white)));
   let touch = round1(P, board, bF, bS, k.lace2.g, time);
   colour *= 1.0 - touch.y;
-  cover = max(cover, touch.x * 0.85);
+  cover = max(cover, max(touch.x * 0.85, stirred.w * 0.42));
   if (without == 3.0) { cover = 0.0; }
   if (cover > 0.003) {
     var Nf = normalize(Ng - ex * slope.x * 0.6 - ea * slope.y * 0.6);
@@ -648,7 +782,7 @@ fn sheetFrag(P: vec3f, board: vec4f, bF: vec3f, bS: vec3f, warp: mat4x4f, c0: ve
     // the glow of the water behind it comes through as well
     lit += (colour * 0.35 + glow(here) * 0.5) * (1.0 - 0.85 * max(white, solid));
     // thin foam lets the water show through it
-    colour = mix(colour, colour * 0.7 + lit * vec3f(0.16, 0.27, 0.28), clamp(max(inthreads, laced) * 0.55 - cover * 0.3, 0.0, 0.5) * mix(1.0, smoothstep(0.24, 0.52, holes.r * 0.6 + holes.g * 0.5), near1 * 0.8) * (1.0 - 0.94 * POD.w));
+    colour = mix(colour, colour * 0.7 + lit * vec3f(0.16, 0.27, 0.28), clamp(max(inthreads, laced) * 0.55 - cover * 0.3, 0.0, 0.5) * mix(1.0, smoothstep(0.24, 0.52, holes.r * 0.6 + holes.g * 0.5), near1 * 0.8) * (1.0 - 0.94 * BARE));
     colour = mix(colour, lit, cover);
   }
   colour = aerial(colour, cam, P);
@@ -669,7 +803,7 @@ fn round1(P: vec3f, board: vec4f, F: vec3f, S: vec3f, lace: f32, time: f32) -> v
   let broken = smoothstep(0.30, 0.62, lace + 0.12 * sin(a * 23.0 + time * 31.0));
   return vec2f(clamp((wave * 0.85 + edge * 0.7) * mix(0.35, 1.0, broken), 0.0, 1.0), 0.55 * exp(-off / 0.11));
 }
-`, [waterLib, billowLib]);
+`, [waterLib, billowLib, guestLib]);
 
 const seaBase = wgslFn(/* wgsl */`
 fn seaBase(a: vec3f, cam: vec3f, yaw: f32, arc: f32) -> vec2f {
@@ -823,6 +957,7 @@ export class Water {
     mat.fragmentNode = sheetFrag({
       P: positionWorld, board: U.board, bF: U.boardF, bS: U.boardS, c0: varying(c[0], 'vC0'), c1: varying(c[1], 'vC1'), c2: varying(c[2], 'vC2'), c3: varying(c[3], 'vC3'),
       ...common, steps: config.march, bounces: config.mirror, without: U.without, shape: shape3, s3: sampler(shape3), track: U.track, trackT: texture(trackTexture), pod: U.pod, pc0: U.podA, pc1: U.podB, vp: U.viewProj, podT, ps: sampler(podT),
+      guests: U.guests, ga: U.guestA, gb: U.guestB, gf: U.guestF, gg: U.guestG, ra: U.ringA, rb: U.ringB,
     });
     this.wave = new THREE.Mesh(sheetGeometry(sheet), mat);
     this.wave.frustumCulled = false;

@@ -13,6 +13,7 @@ import { Water } from './wave/water.js';
 import { Spray } from './fx/spray.js';
 import { Island } from './world/island.js';
 import { Dolphins } from './life/dolphins.js';
+import { Outside } from './life/outside.js';
 import { Board } from './life/board.js';
 import { putBoard } from './life/rider.js';
 import { calmWarp, freeWarp, packWarp } from './wave/warp.js';
@@ -41,11 +42,13 @@ export class World {
     const field = bakeField();
     this.dolphins = new Dolphins({ field, noise2D, caustics });
     this.water = new Water({ pod: this.dolphins.target.texture, sheet, field, sim: this.sim, sky: this.sky, shape: noise3.shape, silk, froth, caustics, noise2D });
+    this.outside = new Outside({ geometry: this.dolphins.geometry, field, noise2D, caustics, froth, atlas, sim: this.sim });
+    this.dolphins.within.add(this.outside.under);
     this.spray = new Spray({ lip, field, atlas });
     this.island = new Island(noise2D);
     this.board = new Board({ field, noise2D, caustics, silk, froth });
     this.froth = froth;
-    this.scene.add(this.sky.mesh, this.island.mesh, this.dolphins.open, this.board.mesh, this.water.sea, this.water.wave, this.spray.group);
+    this.scene.add(this.sky.mesh, this.island.mesh, this.dolphins.open, this.board.mesh, this.water.sea, this.water.wave, this.spray.group, this.outside.body, this.outside.drops);
     progress(0.9, 'filling the barrel'); await breathe();
   }
 
@@ -69,10 +72,11 @@ export class World {
     wide.updateMatrixWorld();
     U.viewProj.value.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse);
     this.dolphins.set(pod);
+    this.outside.set(ride?.school ?? null, this.dolphins.count, time);
     this.sim.update(time);
     this.sky.update(camera);
     this.water.update(camera);
     this.island.update();
-    this.dolphins.render(this.renderer, wide);
+    this.dolphins.render(this.renderer, wide, this.outside.count > 0);
   }
 }

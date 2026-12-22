@@ -197,6 +197,7 @@ export class Sound {
       for (let i = 0; i < 9; i++) this.bubble(at + 0.1 + r() * 0.8, 0.10 * loud * r(), p + r() * 0.3 - 0.15);
     } else if (kind === 'clicks') this.clicks(at, loud, pan ?? -0.55);
     else if (kind === 'whistle') this.whistle(at, loud, pan ?? -0.5 + r() * 0.4);
+    else if (kind === 'blow') { this.puff(this.white, at, { f: 1500, f2: 620, q: 0.8, up: 0.03, long: 0.34, loud: 0.34 * loud, pan: pan ?? 0.4, tube: 0.1, hall: 0.25 }); this.puff(this.pink, at + 0.42, { f: 700, f2: 1300, q: 1.2, up: 0.10, long: 0.22, loud: 0.10 * loud, pan: pan ?? 0.4, tube: 0 }); }
     else if (kind === 'wipe') { this.puff(this.brown, at, { type: 'lowpass', f: 500, f2: 90, up: 0.02, long: 2.3, loud: 2.4 * loud }); this.puff(this.white, at, { f: 1800, f2: 500, up: 0.01, long: 0.7, loud: 0.7 * loud }); for (let i = 0; i < 40; i++) this.bubble(at + 0.25 + r() * 2.1, 0.16 * r(), r() * 1.8 - 0.9); }
   }
   bubble(at, loud, pan) {

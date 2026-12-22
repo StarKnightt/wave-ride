@@ -126,6 +126,23 @@ Frame times only count when no game is running on this PC: check `nvidia-smi` fi
 The check also found a jump that was there before: the board skipped 3 metres at 41.4 s. Fixed, and the hair-wide gap in the water it had
 been hiding is closed. The dolphins in the wall match the version before in every number. The film is 47.7 s, 2,862 frames.
 
+## Dolphins on the open water (DOLPHINS-OUT.md, 22 December)
+
+For the ride only. Five dolphins keep pace on the flat water (src/life/sea-pod.js is how they behave, src/life/outside.js how they are drawn).
+One critic round:
+
+| Said | What was done |
+| --- | --- |
+| MAJOR the splash is a white slab with straight edges | two ragged lobes thrown to the sides, smaller and thinner pieces, foam no longer cut off at the foot of the wave |
+| MAJOR a hard white band on breathing dolphins | thin broken bubbles instead |
+| breathing backs look matt | tighter wet highlights |
+| too blurred under water | less blur, darker backs |
+| little water off the body in flight | strings and rags of water in the first half second |
+| they crowd each other and dart sideways | they keep apart, sideways speed is limited |
+| leaps seen from behind or off screen | leaps are picked to cross the view. Some still peak off screen |
+
+The same critic looked again: both majors gone, no new ones.
+
 ## Where it stands
 
 Done. The film is rendered (media/wave-ride-film-x.mp4, 47.7 s) and checked, and DONE.md is written. All commits are local, nothing is pushed.

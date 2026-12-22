@@ -10,6 +10,7 @@ import { filmAt, FILM_LENGTH, MOMENTS } from './film/film.js';
 import { createRecorder } from './film/record.js';
 import { createUI, hideAll, showFallback } from './ui/ui.js';
 import { runPlayer, pilotAt } from './ui/player.js';
+import { Ride } from './ride/ride.js';
 import { renderSoundtrack, toWav } from './audio/score.js';
 
 const canvas = document.getElementById('view');
@@ -105,6 +106,10 @@ async function main() {
       live = false;
       for (let i = 2; i >= 0; i--) { drawState(Object.assign(filmAt(t - i / 60), over)); await gpuDone(); }
     },
+    /** a ride for stills and strips (tools/ride-stills.mjs): stepped by hand, drawn when asked */
+    pilotAt,
+    ride() { live = false; return new Ride(); },
+    async show(S) { live = false; drawState(S); await gpuDone(); },
     async benchFilm(from, frames = 90) {
       live = false;
       const flight = [];
@@ -128,6 +133,7 @@ async function main() {
   };
   // draws every picture once before anyone looks, so that no shader is built in the middle of a wave
   if (ui) for (const t of [0.5, 20, 38.5]) { drawState(filmAt(t)); await gpuDone(); }
+  if (ui) { drawState(new Ride().now()); await gpuDone(); }
 
   if (config.startTime !== null) { drawState(filmAt(config.startTime)); return; }
 

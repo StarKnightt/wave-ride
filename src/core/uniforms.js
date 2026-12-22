@@ -18,6 +18,16 @@ export const U = {
   pod: uniform(new THREE.Vector4()),
   podA: uniform(new THREE.Matrix4()),
   podB: uniform(new THREE.Matrix4()),
+  /** dolphins out on the open water, on a ride only: how many, which place in podA/podB is their first, whether there are any */
+  guests: uniform(new THREE.Vector4()),
+  /** where each is (w: how far above the calm sea), and which way it points (w: how much its back is bent) */
+  guestA: uniform(new THREE.Matrix4()),
+  guestB: uniform(new THREE.Matrix4()),
+  guestF: uniform(new THREE.Matrix4()),
+  guestG: uniform(new THREE.Matrix4()),
+  /** foam they left: place over the ground, age, strength */
+  ringA: uniform(new THREE.Matrix4()),
+  ringB: uniform(new THREE.Matrix4()),
   /** the wake: label of the board along the crest, and whether there is one */
   track: uniform(new THREE.Vector2()),
   viewProj: uniform(new THREE.Matrix4()),

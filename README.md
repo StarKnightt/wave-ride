@@ -2,6 +2,7 @@
 
 Surf inside a giant breaking wave on a bright day, in a browser tab. You ride deep in the barrel with the lip pouring over, sunlight
 glowing blue-green through the wall of water and wild dolphins swimming inside it beside you, then shoot out of the tube into the sun.
+On a ride a second pod keeps you company on the open water, and leaps.
 Watch the 48 second film, or ride it yourself. The wave, the light, the spray, the dolphins, the island and the sound are
 all made in code, with three.js on WebGPU. No downloaded pictures, models or sounds.
 
@@ -64,7 +65,8 @@ Press play to watch the film, or ride it yourself.
 | **M** | Sound on and off |
 
 Too high and the lip takes you over. Too low and it lands on you. Too slow and the wave catches you from behind.
-Stay in the barrel and the dolphins come.
+Stay in the barrel and the dolphins come into the wall beside you. Five more swim on the open water ahead and to the right from the
+start. They come up to breathe, and every 5 to 8 seconds one or two of them leap. Turn your head with the mouse to follow them.
 
 | URL option | Effect |
 |---|---|
@@ -90,6 +92,10 @@ Each pixel of the wall bends its line of sight at the surface and marches on thr
 One body built from cross-sections, with a tail beat that runs down the spine. They are drawn to a picture of their own, and the wall looks
 them up along the bent ray. So the ripples bend them, the water colours them, and they soften with depth.
 
+On a ride five more swim outside, on the flat water. Each vertex is drawn where its light would leave the surface, so they are seen
+through clear water as they would be from above it. A leap is a real throw: speed and gravity set its height and length, and the whole
+flight is tried against the wave beforehand, so nobody jumps through the lip. The film does not have them.
+
 ### Spray
 
 Every drop is a function of time: thrown, carried by the wind, gone. So any frame can be drawn on its own.
@@ -101,9 +107,9 @@ Worked out 120 times a second, whatever the screen does. It describes a moment i
 ### Sound without samples
 
 The roar of the barrel, the hiss of spray, the board, the clicks and whistles of the dolphins and the calm sea after the exit are built from
-oscillators and noise through Web Audio.
+oscillators and noise through Web Audio. On a ride, splashes and breaths come from where the dolphin is, and fade with distance.
 
-There are about 5,000 lines of JavaScript in `src/`.
+There are about 5,800 lines of JavaScript in `src/`.
 
 ## Performance
 
@@ -122,14 +128,19 @@ Measured on an RTX 4060 and a Ryzen 5 7600X at 1920×1080 in headless Chromium w
 
 Each figure is an average over one second, at 27 moments of the film, so a single slow frame would not show in it.
 
-Riding took 9.9 ms per frame on average over 3,137 frames, and 99 of 100 took 15.1 ms or less. If a machine cannot hold the frame rate, the page
-lowers its resolution.
+Riding, with the dolphins on the open water, was measured three times while another program was using the same graphics card. A frame took
+11.7 to 14.4 ms on average, and 99 of 100 took 20 to 30 ms or less, so some frames miss 60 fps under that load. The version before these
+dolphins took 11.7 ms and 25 ms under the same kind of load. With the card to itself that older version took 9.9 ms and 15.1 ms. The new one has
+not been measured with the card to itself. If a machine cannot hold the frame rate, the page lowers its resolution.
 
 ## What is not good enough yet
 
 - **It still looks like very good computer graphics,** not like footage from a real camera. The last critic said a good game trailer.
 - **White water** in the drone shot is still a little like snow.
 - **The spray** behind the lip and over the last wave can look like puffs.
+- **The dolphins on the open water** are mostly 9 to 17 metres away and often seen from behind, so they are small in the picture. Some leaps
+  peak outside the view unless you turn your head. The foam where one lands can look flat and hard-edged for a moment, and a back breaking
+  the surface can show ragged pale patches for a frame or two.
 - **The island** is simple if you look at it for long.
 - **The colours** are stronger and the contrast softer than in the reference photos.
 - **Only one graphics card has run it.** How it does on others is unknown.
@@ -153,19 +164,21 @@ written for Windows with an NVIDIA GPU. Install their browser once with
 | `pnpm check` | Screenshots from the film's moments, measured and set beside reference photos. The photos are not in the repository |
 | `pnpm audio` | Measures the soundtrack |
 | `node tools/film.mjs --t 0.6,20,36` | Pictures of any moment of the film. `--bench` measures frame times |
+| `node tools/ride-stills.mjs --plan '[{"name":"a","t":7.4,"yaw":-0.4}]'` | Pictures of any moment of a ride, from any head angle or the drone |
+| `node tools/dolphin-check.mjs` | Rides for minutes without drawing and measures how near the open-water dolphins come to the board, the lip and each other |
 
 ## How it was built
 
 Claude built it in Claude Code from the brief in [PROMPT.md](PROMPT.md), using the
 [world-taste](https://github.com/StarKnightt/world-taste) skill for art direction. A separate critic compared the shots with real photographs,
 four rounds in all. The last round called it a good console game or game trailer and found 8 major problems. All were worked on
-afterwards, but no critic has judged those fixes.
+afterwards, but no critic has judged those fixes. The dolphins on the open water came later and had a critic of their own.
 
 ## Credits
 
 Built with [three.js](https://threejs.org) (MIT), Vite and Playwright.
 
-The 18 reference photos were used only as local visual targets. They are not part of the page, and `refs/`
+The 26 reference photos were used only as local visual targets. They are not part of the page, and `refs/`
 is not committed or shipped. All are from Wikimedia Commons (licence texts:
 https://creativecommons.org/licenses/):
 
@@ -189,6 +202,14 @@ https://creativecommons.org/licenses/):
 | [Delphinus delphis - SE Tasmania](https://commons.wikimedia.org/wiki/File:Delphinus_delphis_-_SE_Tasmania.jpg) | JJ Harrison | CC BY-SA 3.0 |
 | [Grand’Anse2011](https://commons.wikimedia.org/wiki/File:Grand%E2%80%99Anse2011.jpg) | Jean-Marie Hullot | CC BY 3.0 |
 | [Henry Espinoza Panta smashing a wave at Lobitos](https://commons.wikimedia.org/wiki/File:Henry_Espinoza_Panta_smashing_a_wave_at_Lobitos.jpg) | Freddy Sinarahua | CC BY-SA 4.0 |
+| [Dolphin leaping out of the ocean (5656231914)](https://commons.wikimedia.org/wiki/File:Dolphin_leaping_out_of_the_ocean_%285656231914%29.jpg) | Liam Quinn from Canada | CC BY-SA 2.0 |
+| [Dolphin leap](https://commons.wikimedia.org/wiki/File:Dolphin_leap.JPG) | Sbork | CC BY-SA 3.0 |
+| [Tursiops truncatus 01](https://commons.wikimedia.org/wiki/File:Tursiops_truncatus_01.jpg) | NASA | Public domain |
+| [Tursiops truncatus 178353051](https://commons.wikimedia.org/wiki/File:Tursiops_truncatus_178353051.jpg) | JUAN ROMERO | CC BY-SA 4.0 |
+| [Common Bottlenose Dolphin (Tursiops truncatus) Catalina jumping](https://commons.wikimedia.org/wiki/File:Common_Bottlenose_Dolphin_%28Tursiops_truncatus%29_Catalina_jumping.jpg) | Kiloueka | CC0 |
+| [010 Atlantic bottlenose dolphin jumping at Pelican point Photo by Giles Laurent](https://commons.wikimedia.org/wiki/File:010_Atlantic_bottlenose_dolphin_jumping_at_Pelican_point_Photo_by_Giles_Laurent.jpg) | Giles Laurent | CC BY-SA 4.0 |
+| [Dolphin surfacing with water droplets off São Miguel - 2026-05-24 - A6701143](https://commons.wikimedia.org/wiki/File:Dolphin_surfacing_with_water_droplets_off_S%C3%A3o_Miguel_-_2026-05-24_-_A6701143.jpg) | Norbert Nagel | CC BY-SA 4.0 |
+| [Dolphin group surfacing off São Miguel - 2026-05-24 - A6701108](https://commons.wikimedia.org/wiki/File:Dolphin_group_surfacing_off_S%C3%A3o_Miguel_-_2026-05-24_-_A6701108.jpg) | Norbert Nagel | CC BY-SA 4.0 |
 
 ## Licence
 

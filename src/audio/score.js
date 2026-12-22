@@ -34,6 +34,14 @@ export function liveEars(ctx, output) {
       const at = ctx.currentTime + 0.01;
       s.set(S, at, 0.06);
       for (const [kind] of events) if (kind === 'pump' || kind === 'spit' || kind === 'wipe') s.cue(kind, at, 1);
+      // dolphins on the open water: [_, what, how loud, where, how much later]
+      for (const [kind, what, loud, pan, later] of events) {
+        if (kind !== 'sea') continue;
+        if (what === 'plunge') s.cue('splash', at + later, 1.25 * loud, pan);
+        else if (what === 'leap') s.cue('splash', at, 0.5 * loud, pan);
+        else if (what === 'blow') s.cue('blow', at, 1.2 * loud, pan);
+        else if (what === 'call') s.cue(s.rand() < 0.6 ? 'clicks' : 'whistle', at, 0.9 * loud, pan);
+      }
       if (S.pod.length && S.time > next) { next = S.time + 1.1 + s.rand() * 1.6; s.cue(s.rand() < 0.5 ? 'clicks' : 'whistle', at, 0.75); }
     },
   };

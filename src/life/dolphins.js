@@ -10,7 +10,7 @@ import { dolphinGeometry } from './dolphin-mesh.js';
 
 export const MAX = 5;
 
-const swim = wgslFn(/* wgsl */`
+export const swim = wgslFn(/* wgsl */`
 fn swim(p0: vec3f, n0: vec3f, part: vec4f, m: mat4x4f, how: vec4f, id: f32) -> mat4x4f {
   // how: beat phase, beat strength, turn to the side, roll of the flippers
   var p = p0;
@@ -64,7 +64,7 @@ fn swim(p0: vec3f, n0: vec3f, part: vec4f, m: mat4x4f, how: vec4f, id: f32) -> m
 `);
 const col = (i) => wgslFn(`fn swimCol${i}(m: mat4x4f) -> vec4f { return m[${i}]; }`);
 
-const skinLib = wgslFn(/* wgsl */`
+export const skinLib = wgslFn(/* wgsl */`
 fn skinAnchor() -> f32 { return 0.0; }
 // dark cape, grey flank, pale belly, a lighter blaze along the side; darker lips, eye and fin edges
 fn hide(p: vec3f, part: vec4f, nz: texture_2d<f32>, s: sampler) -> vec2f {
@@ -173,7 +173,7 @@ export class Dolphins {
       return mesh;
     };
     this.within = new THREE.Scene();
-    this.within.add(make(bufferFrag({ ...common('b'), time: U.time, drift: U.drift, cau: texture(caustics) })));
+    this.within.add(this.inner = make(bufferFrag({ ...common('b'), time: U.time, drift: U.drift, cau: texture(caustics) })));
     this.open = make(openFrag(common('o')));
     this.open.renderOrder = 3;
     this.target = new THREE.RenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
@@ -189,13 +189,13 @@ export class Dolphins {
       this.how.array[i].set(list[i].beat, list[i].strength, list[i].bend, list[i].flip);
     }
     this.geometry.instanceCount = n;
-    this.open.visible = n > 0;
+    this.open.visible = this.inner.visible = n > 0;
   }
 
-  /** Fills the buffer. Nothing is drawn while no dolphin is about. */
-  render(renderer, camera) {
+  /** Fills the buffer. Nothing is drawn while no dolphin is about. @param guests whether others swim outside (life/outside.js) */
+  render(renderer, camera, guests = false) {
     U.pod.value.x = this.count;
-    if (!this.count) return;
+    if (!this.count && !guests) return;
     for (let i = 0; i < this.count; i++) {
       const m = (i < 4 ? U.podA : U.podB).value.elements, e = this.pose.array[i].elements, o = (i % 4) * 4;
       m[o] = e[12]; m[o + 1] = e[13]; m[o + 2] = e[14]; m[o + 3] = Math.hypot(e[0], e[1], e[2]);
