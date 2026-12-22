@@ -9,19 +9,42 @@ const ICON = {
 const SCREENS = ['loading', 'start', 'film', 'ride', 'paused', 'over', 'controls'];
 const HELP = '<b>A D</b> carve up and down · <b>W</b> pump for speed · <b>space</b> crouch, drop deeper · <b>mouse</b> look · <b>esc</b> menu';
 
+/** Lays the loader's letters exactly over the title of the main menu, so that one turns into the other. */
+function placeTitle() {
+  const start = $('start'), h1 = start.querySelector('h1'), about = $('about'), hidden = start.hidden;
+  start.style.visibility = 'hidden';
+  start.hidden = false;
+  const css = getComputedStyle(h1), size = parseFloat(css.fontSize), box = h1.getBoundingClientRect(), below = about.getBoundingClientRect();
+  const lines = h1.innerHTML.split(/<br\s*\/?>/), marks = [];
+  h1.innerHTML = lines.map((t) => `<i style="display:inline-block;width:0;height:0"></i>${t}`).join('<br>');
+  for (const m of h1.querySelectorAll('i')) marks.push(m.getBoundingClientRect());
+  h1.innerHTML = lines.join('<br>');
+  start.hidden = hidden;
+  start.style.visibility = '';
+  document.querySelector('#letters g').innerHTML = lines.map((t, k) => `<text x="${marks[k].left}" y="${marks[k].bottom}" style="font-size:${size}px;letter-spacing:${css.letterSpacing}">${t}</text>`).join('');
+  const top = marks[0].bottom - size * 0.86, end = marks[marks.length - 1].bottom + size * 0.06;
+  Object.assign($('tide').style, { left: `${box.left - size * 0.05}px`, top: `${top}px`, width: `${size * 3}px`, height: `${end - top}px` });
+  Object.assign($('loading').querySelector('p').style, { left: `${below.left}px`, top: `${below.top + 2}px` });
+}
+
 export function createUI() {
-  const bar = $('loading').querySelector('i'), label = $('loading').querySelector('p'), mutes = [...document.querySelectorAll('.mute')], hint = $('hint'), tube = $('tube'), secs = tube.querySelector('b'), under = tube.querySelector('small'), pace = $('speed').querySelector('b');
+  const level = document.querySelector('#tide .level'), label = $('loading').querySelector('p span'), percent = $('loading').querySelector('p b'), sea = $('sea'), mutes = [...document.querySelectorAll('.mute')], hint = $('hint'), tube = $('tube'), secs = tube.querySelector('b'), under = tube.querySelector('small'), pace = $('speed').querySelector('b');
   let said = '', used = 0, was = '', now = 'loading', kmh = 0, shown = '';
   const say = (html) => { if (html !== said) { said = html; if (html) hint.innerHTML = html; hint.classList.toggle('gone', !html); } };
   const items = () => [...$(now).querySelectorAll('.menu button')].filter((b) => !b.hidden);
   const ui = {
     // the ride needs a keyboard: without one the page offers the film only
     keys: !matchMedia('(pointer: coarse) and (hover: none)').matches,
-    loading(f, text) { bar.style.transform = `scaleX(${f})`; label.textContent = text; },
+    loading(f, text) { level.style.transform = `translateY(${104 - 120 * f}%)`; sea.style.transform = `translateY(${72 - 40 * f}%)`; percent.textContent = `${Math.round(f * 100)}%`; label.textContent = text; },
     /** One screen at a time. first: which entry of its menu is chosen. */
     show(name, first = 0) {
+      if (now === 'loading' && name !== 'loading') {
+        removeEventListener('resize', placeTitle);
+        $('loading').classList.add('gone');
+        setTimeout(() => { $('loading').hidden = true; }, 1050);
+      }
       now = name;
-      for (const s of SCREENS) $(s).hidden = s !== name;
+      for (const s of SCREENS) if (s !== 'loading') $(s).hidden = s !== name;
       document.body.dataset.screen = name;
       if (name === 'ride') { used = 0; said = ''; shown = ''; tube.classList.remove('on'); }
       items()[first]?.focus({ preventScroll: true });
@@ -71,6 +94,8 @@ export function createUI() {
   if (!ui.keys) { for (const id of ['take', 'toride', 'how']) $(id).hidden = true; $('about').textContent += ' riding it yourself needs a computer with a keyboard.'; }
   ui.paused(false);
   ui.muted(false);
+  placeTitle();
+  addEventListener('resize', placeTitle);
   return ui;
 }
 export function showFallback() { for (const s of [...SCREENS, 'view']) $(s).hidden = true; $('fallback').hidden = false; }

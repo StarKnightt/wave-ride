@@ -15,7 +15,7 @@ export function runPlayer({ ui, canvas, drawState, fade }) {
   const ride = new Ride(), held = new Set();
   let mode = 'start', t = 0, playing = false, opened = 0, touched = false, dark = 1;
   let actx = null, master = null, source = null, ears = null, buffer = null, muted = false, idleTimer = 0, pilot = null;
-  let record = saved(), run = 0, lostAt = 0, from = 'start', had = false;
+  let record = saved(), run = 0, lostAt = 0, from = 'start', had = false, stale = true;
 
   // made quietly in the background so that play starts with sound
   setTimeout(() => renderSoundtrack().then((b) => { buffer = b; if (mode === 'film' && playing) startSound(); }).catch((e) => console.warn('[audio]', e)), 300);
@@ -53,7 +53,7 @@ export function runPlayer({ ui, canvas, drawState, fade }) {
   }
   function pause() {
     if (mode !== 'ride') return;
-    mode = 'paused';
+    mode = 'paused'; stale = true;
     free(); held.clear(); hush(true);
     ui.show('paused');
   }
@@ -63,7 +63,7 @@ export function runPlayer({ ui, canvas, drawState, fade }) {
     ui.show('ride');
   }
   function lost() {
-    mode = 'over'; lostAt = performance.now();
+    mode = 'over'; lostAt = performance.now(); stale = false;
     free(); held.clear();
     const best = Math.max(record, run), fresh = run > record + 0.05 && run > 1;
     if (fresh) save(best);
@@ -71,6 +71,7 @@ export function runPlayer({ ui, canvas, drawState, fade }) {
     ui.over({ why: ride.why, run, best, record: fresh });
     // a key still held from the ride must not choose anything
     setTimeout(() => { if (mode === 'over') ui.show('over'); }, 650);
+    setTimeout(() => { if (mode === 'over') hush(true); }, 2600);
   }
   const controls = () => { from = mode; mode = 'controls'; ui.show('controls'); };
   const back = () => { mode = from; ui.show(from, 2); };
@@ -102,6 +103,7 @@ export function runPlayer({ ui, canvas, drawState, fade }) {
   const mute = () => { muted = !muted; master?.gain.setTargetAtTime(muted ? 0 : 1, actx.currentTime, 0.05); ui.muted(muted); };
   ui.bind({ watch, toggle, ride: start, again: start, home, resume, controls, back, mute, seek: (x) => { t = clamp(x) * (FILM_LENGTH - 0.1); if (playing) startSound(); wake(); } });
 
+  addEventListener('resize', () => { stale = true; });
   addEventListener('pointermove', () => { if (mode === 'film') wake(); });
   canvas.addEventListener('pointerup', () => { if (mode === 'film') toggle(); });
   canvas.addEventListener('click', () => { if (mode === 'ride' && !locked()) grab(); });
@@ -152,14 +154,17 @@ export function runPlayer({ ui, canvas, drawState, fade }) {
       if (t >= FILM_LENGTH) home();
       else { fade(clamp(opened / 0.2)); drawState(filmAt(t)); ui.progress(t, FILM_LENGTH); }
     }
-    if (shown === 'paused') drawState(ride.now());
-    if (mode === 'ride' || mode === 'over') {
+    // behind the menus the last picture stands: nothing is drawn, so the menu has the whole machine to itself
+    if (shown === 'paused' && stale) { stale = false; drawState(ride.now()); }
+    if (mode === 'over' && now - lostAt > 380) {
+      if (stale) { stale = false; drawState(ride.now()); }
+    } else if (mode === 'ride' || mode === 'over') {
       dark = Math.min(1, dark + dt * 4);
       fade(dark);
       ride.events.length = 0;
       const want = pilot ? pilot(ride) : read();
-      // lost: the tumble goes on in slow motion behind the menu
-      if (!document.hidden) { ride.step(mode === 'over' ? (ride.down < 2.2 ? dt * 0.12 : 0) : dt, want); ride.settle(dt); }
+      // lost: the tumble slows down before it stands still
+      if (!document.hidden) { ride.step(mode === 'over' ? dt * 0.3 : dt, want); ride.settle(dt); }
       run = Math.max(run, ride.tube);
       if (mode === 'ride' && !pilot && ride.down > 0.5) lost();
       const S = ride.now();
