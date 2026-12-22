@@ -1,3 +1,5 @@
+Before you start: install the skill this prompt uses with `npx -y skills add StarKnightt/world-taste -y`, then read its SKILL.md and follow it.
+
 build "wave ride": surf inside a giant breaking wave on a bright sunny day, in the browser with three.js. pov from the board, riding deep in the barrel with the lip pouring over, light glowing green-blue through the water wall, spray everywhere, then shooting out of the tube into sunshine. it should look like real gopro surf footage, not a game.
 
 the play: press play to watch the film (45-55 s), or ride it yourself: a/d or arrows to carve up and down the face, w to pump for speed, space to crouch deeper into the barrel, c switches pov / drone, r restarts. desktop only, no phone controls. you can wipe out if you fall behind the curl: a big white-water tumble, then reset.
@@ -12,7 +14,7 @@ wave first (do this before anything else):
 - stop there and wait until WAVE-GO.txt exists in this folder. wait with one long-running shell loop that sleeps, not by checking again and again yourself. WAVE-GO.txt may contain notes: follow them. only then build the rest.
 
 rules:
-- use my world-taste skill (F:\world-taste\skills\world-taste): read SKILL.md and its references first, pick the art direction, plan the shots, run refs.mjs to pull 10-20 real reference images into refs/<shot>/ (check each, reject near misses), run world-check after every big change and go through the slop list. references are only for the critic, never shipped.
+- use my world-taste skill (github.com/StarKnightt/world-taste): read SKILL.md and its references first, pick the art direction, plan the shots, run refs.mjs to pull 10-20 real reference images into refs/<shot>/ (check each, reject near misses), run world-check after every big change and go through the slop list. references are only for the critic, never shipped.
 - critic loop: a separate critic agent (not you) compares frames from the planned shots side by side with the references and lists what looks fake or boring, worst first. MAX 4 rounds. log each round in PROGRESS.md.
 - something new on screen every 3 seconds. the first frame must stop the scroll. never dark, never a held empty shot, no slow opening.
 - use pnpm.
