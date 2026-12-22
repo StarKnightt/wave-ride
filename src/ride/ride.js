@@ -103,8 +103,8 @@ export class Ride {
     if (Math.abs(this.yawRate) > 1.7 && this.wet < 0.35) this.wet = 0.5;
     this.sheet = Math.max(0, this.sheet - d * 1.6);
     this.wet = Math.max(0.05 + 0.18 * this.inside, this.wet - d * 0.28);
-    // dolphins come to whoever stays
-    const wanted = this.tube > 4.5 && this.tube < 24 ? 1 : 0;
+    // dolphins come to whoever stays: a while beside the board, off for a breath, and back again
+    const stay = this.tube - 3.5, wanted = stay > 0 && stay % 23 < 15 ? 1 : 0;
     if (wanted && this.pod === 0) this.events.push(['pod']);
     this.pod = clamp(this.pod + (wanted ? d / 3.2 : -d / 2.2));
     // the lens is set for the shade: outside it is dazzled, then closes down
